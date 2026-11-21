@@ -501,6 +501,10 @@ def run_text_page(doc_id: str, pdf_path: Path, page_number: int, source_url: str
                                                                            "unscored")
                                               if record.source_call == "keyed" else "unscored"})
                    for record in checked]
+        # A value the code verified but the answer key rejects was caught by the value score.
+        checked = [FactRecord.model_validate({**record.model_dump(), "check_layer": "value"})
+                   if record.exact == "fail" and record.check_layer is None else record
+                   for record in checked]
         abstentions = sum(x.value is None for x in checked)
         counts = {"facts_in": len(checked), "verified": sum(x.state == "verified" and x.value is not None for x in checked),
                   "uncertain": sum(x.state == "uncertain" and x.value is not None for x in checked),

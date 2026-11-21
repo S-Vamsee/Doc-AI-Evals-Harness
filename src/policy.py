@@ -88,6 +88,7 @@ class FactRecord(BaseModel):
     judge: Literal["pass", "fail", "unscored"]
     human_verdict: Literal["right", "wrong", "missing"] | None
     evidence_support: Literal["supported", "unsupported", "role_not_printed"] | None = None
+    check_layer: Literal["presence", "support", "value"] | None = None
     source_call: Literal["keyed", "open"] | None = None
     overlaps_keyed_field: bool = False
     keyed_disagreement: bool | None = None
@@ -110,8 +111,9 @@ def _plain(value: object) -> str:
 
 def _with_state(record: FactRecord, state: str, reason: str, stage: str,
                 bbox: list[float] | None = None,
-                support: str = "unsupported") -> FactRecord:
+                support: str = "unsupported", layer: str | None = "support") -> FactRecord:
     data = record.model_dump()
+    data["check_layer"] = None if state == "verified" else layer
     data["state"] = state
     data["reason"] = reason
     data["stage"] = stage
@@ -130,17 +132,18 @@ def verify_text_record(record: FactRecord, page: pymupdf.Page,
                            "evidence_check")
     if record.evidence.page != page.number + 1:
         return _with_state(record, "uncertain", "The evidence names a different page.",
-                           "evidence_check")
+                           "evidence_check", layer="presence")
     quote = record.evidence.quote.strip()
     if not quote:
-        return _with_state(record, "uncertain", "No exact quote was supplied.", "evidence_check")
+        return _with_state(record, "uncertain", "No exact quote was supplied.", "evidence_check",
+                           layer="presence")
     matches = page.search_for(quote)
     if not matches:
         return _with_state(record, "uncertain", "The quote was not found on the page.",
-                           "evidence_check")
+                           "evidence_check", layer="presence")
     if record.value is None:
         return _with_state(record, "uncertain", "A null value has no read value to verify.",
-                           "evidence_check")
+                           "evidence_check", layer=None)
     field_type = (field_spec or {}).get("type") or {
         "party": "name", "identifier": "identifier",
         "date_or_time": "date" if _date_value(record.value) else "free_text",
@@ -152,6 +155,8 @@ def verify_text_record(record: FactRecord, page: pymupdf.Page,
                                        for column_value in record.columns.values())):
         return _with_state(record, "uncertain", "The quote does not support the typed value.",
                            "evidence_check")
+    if (field_spec or {}).get("label_status") is not None:
+        return _check_printed_label(record, matches, quote, field_spec)
     relation_words = {word for word in re.findall(r"[a-z]+", record.relation.casefold())
                       if len(word) >= 3}
     quote_words = set(re.findall(r"[a-z]+", quote.casefold()))
@@ -175,6 +180,35 @@ def verify_text_record(record: FactRecord, page: pymupdf.Page,
     rect = matches[0]
     box = [round(rect.x0, 2), round(rect.y0, 2), round(rect.x1, 2), round(rect.y1, 2)]
     return _with_state(record, "verified", "Code found the quoted value at this box.",
+                       "evidence_check", box, support="supported")
+
+
+def _check_printed_label(record: FactRecord, matches: list, quote: str,
+                         field_spec: dict) -> FactRecord:
+    """Support means the quote carries the owner-approved printed label for this field."""
+    from src.printed_labels import quote_has_label
+
+    status, label = field_spec["label_status"], field_spec.get("printed_label", "")
+    if status == "not_in_text_layer":
+        return _with_state(record, "uncertain",
+                           f'The printed label "{label}" is in the page image but not in its '
+                           "text, so the value cannot be tied to it.", "text_layer",
+                           support="role_not_printed")
+    if status in {"none_printed", "table_header", "not_needed"}:
+        why = ("its label is a column header, not on the value's line"
+               if status == "table_header" else "no label is printed for it")
+        return _with_state(record, "uncertain", f"Value found, but {why}.", "evidence_check",
+                           support="role_not_printed")
+    if not quote_has_label(quote, label):
+        return _with_state(record, "uncertain",
+                           f'The quote does not contain the printed label "{label}".',
+                           "evidence_check")
+    rect = matches[0]
+    box = [round(rect.x0, 2), round(rect.y0, 2), round(rect.x1, 2), round(rect.y1, 2)]
+    where = ("" if len(matches) == 1 else
+             f" The same labelled line is printed {len(matches)} times; the first is used.")
+    return _with_state(record, "verified",
+                       f'Code found the quote with its printed label "{label}".' + where,
                        "evidence_check", box, support="supported")
 
 
