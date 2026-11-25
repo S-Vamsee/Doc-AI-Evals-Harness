@@ -18,7 +18,7 @@ from src.policy import (FactRecord, build_extraction_messages, make_manifest,
                         verify_text_record, typed_equal)
 from src.field_definitions import DEFINITIONS_PATH, load_field_definitions
 from src.model_config import (endpoint_summary, load_model_config, public_model_label,
-                              request_options, usage_cost)
+                              request_options, upstream_provider, usage_cost)
 from src.review import build_review_queue
 from src.score import estimated_cost
 
@@ -130,6 +130,8 @@ def _live_request(messages: list[dict], *, max_tokens: int = 10000) -> dict:
                   "prompt_cache_miss_tokens": getattr(usage, "prompt_cache_miss_tokens", None)},
         "cost_usd": usage_cost(usage),
         "provider": config.provider,
+        "upstream_provider": upstream_provider(response),
+        "served_model": getattr(response, "model", None),
         "api_created_at": response.created,
         "latency_seconds": round(time.perf_counter() - started, 3),
     }
@@ -549,6 +551,10 @@ def run_text_page(doc_id: str, pdf_path: Path, page_number: int, source_url: str
                   "latency_seconds": sum(float(item.get("latency_seconds", 0.0)) for item in replies),
                   "reference_cost_usd_estimate": cost,
                   "provider_cost_usd": provider_cost,
+                  "upstream_providers": {name: item.get("upstream_provider")
+                                         for name, item in (("keyed", keyed_reply),
+                                                            ("open", open_reply))
+                                         if item is not None},
                   "model_label": manifest["model_label"],
                   "review_counts": {name: len(queue[name]) for name in
                                     ("possible_near_matches", "uncertain",

@@ -122,6 +122,32 @@ def _with_state(record: FactRecord, state: str, reason: str, stage: str,
     return FactRecord.model_validate(data)
 
 
+def find_quote(page: pymupdf.Page, quote: str) -> list:
+    """Boxes where the exact quote is printed.
+
+    A quote that spans lines (a label printed on the line above its value) is found
+    only when its lines are printed one after another on the page, with nothing but
+    spacing between them. Its box covers all of its lines, and it gets one box per place
+    it is printed (PyMuPDF alone returns one box per line piece, which would look like
+    several occurrences).
+    """
+    lines = [line.strip() for line in quote.splitlines() if line.strip()]
+    if len(lines) < 2:
+        return page.search_for(quote)
+    page_text = " ".join(page.get_text().split())
+    occurrences = page_text.count(" ".join(" ".join(lines).split()))
+    if not occurrences:
+        return []
+    boxes = [page.search_for(line) for line in lines]
+    if not all(boxes):
+        return []
+    box = pymupdf.Rect(boxes[0][0])
+    for found in boxes[1:]:
+        below = [rect for rect in found if rect.y0 >= box.y0] or found
+        box |= below[0]
+    return [box] * occurrences
+
+
 def verify_text_record(record: FactRecord, page: pymupdf.Page,
                        field_spec: dict | None = None) -> FactRecord:
     """Locate a quoted fact in a text page without trusting a model's box."""
@@ -137,7 +163,7 @@ def verify_text_record(record: FactRecord, page: pymupdf.Page,
     if not quote:
         return _with_state(record, "uncertain", "No exact quote was supplied.", "evidence_check",
                            layer="presence")
-    matches = page.search_for(quote)
+    matches = find_quote(page, quote)
     if not matches:
         return _with_state(record, "uncertain", "The quote was not found on the page.",
                            "evidence_check", layer="presence")

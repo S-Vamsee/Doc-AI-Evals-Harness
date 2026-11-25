@@ -31,8 +31,9 @@ def test_saved_live_invoice_reply_reproduces_keyed_score_and_fact_states(tmp_pat
     result = json.loads((run / "result.json").read_text(encoding="utf-8"))
     assert len(calls) == 2
     assert result["complete"] is True
-    assert result["counts"] == {"facts_in": 25, "verified": 5,
-                                "uncertain": 20, "failed": 0, "skipped": 0}
+    # 6 verified: "BILL TO" printed above its value is one two-line quote, not two places.
+    assert result["counts"] == {"facts_in": 25, "verified": 6,
+                                "uncertain": 19, "failed": 0, "skipped": 0}
     assert result["scored"]["exact_passed"] == result["scored"]["scored"] == 5
     assert (run / "manifest.json").is_file()
     assert (run / "review.json").is_file()

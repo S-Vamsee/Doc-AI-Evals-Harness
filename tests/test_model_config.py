@@ -11,7 +11,7 @@ from src import core_pipeline
 from src.core_pipeline import run_text_page
 from src.model_check import check_model
 from src.model_config import (endpoint_summary, load_model_config, public_model_label,
-                              request_options, usage_cost)
+                              request_options, upstream_provider, usage_cost)
 
 OPENROUTER = {"HARNESS_MODEL_BASE_URL": "https://openrouter.ai/api/v1",
               "HARNESS_MODEL_API_KEY": "fake-or-key", "HARNESS_MODEL": "vendor/some-model"}
@@ -73,7 +73,9 @@ def test_live_request_sends_the_configured_model_and_returns_its_cost(monkeypatc
             usage = SimpleNamespace(prompt_tokens=10, completion_tokens=4, cost=0.0002)
             choice = SimpleNamespace(message=SimpleNamespace(content='{"ok": true}'),
                                      finish_reason="stop")
-            return SimpleNamespace(choices=[choice], usage=usage, created=1790000000)
+            return SimpleNamespace(choices=[choice], usage=usage, created=1790000000,
+                                   model="vendor/some-model-0731",
+                                   model_extra={"provider": "DeepInfra"})
 
     for name, value in OPENROUTER.items():
         monkeypatch.setenv(name, value)
@@ -83,6 +85,15 @@ def test_live_request_sends_the_configured_model_and_returns_its_cost(monkeypatc
     assert seen["request"]["model"] == "vendor/some-model"
     assert seen["request"]["temperature"] == 0
     assert reply["cost_usd"] == 0.0002 and reply["provider"] == "openrouter"
+    assert reply["upstream_provider"] == "DeepInfra"
+    assert reply["served_model"] == "vendor/some-model-0731"
+
+
+def test_upstream_provider_is_read_when_the_gateway_names_it():
+    assert upstream_provider(SimpleNamespace(provider="Nebius")) == "Nebius"
+    assert upstream_provider(SimpleNamespace(model_extra={"provider": "Wafer"})) == "Wafer"
+    assert upstream_provider(SimpleNamespace(model_extra={})) is None
+    assert upstream_provider(SimpleNamespace(provider="")) is None
 
 
 def test_each_run_records_provider_label_and_reported_cost(tmp_path, monkeypatch):
@@ -100,6 +111,7 @@ def test_each_run_records_provider_label_and_reported_cost(tmp_path, monkeypatch
                                                   "origin": "extracted",
                                                   "quote": "Invoice number A-17"}]}),
                 "usage": {"prompt_tokens": 40, "completion_tokens": 10}, "cost_usd": 0.0003,
+                "upstream_provider": "DeepInfra",
                 "api_created_at": 1790000000, "latency_seconds": 0.1, "finish_reason": "stop"}
 
     run = run_text_page("sample", path, 1, "https://example.org/page.pdf",
@@ -110,6 +122,7 @@ def test_each_run_records_provider_label_and_reported_cost(tmp_path, monkeypatch
     assert manifest["provider"] == "openrouter" and manifest["provider_host"] == "openrouter.ai"
     assert manifest["model_label"] == "vendor/some-model" == result["model_label"]
     assert result["provider_cost_usd"] == 0.0003
+    assert result["upstream_providers"] == {"open": "DeepInfra"}  # no answer key: no keyed call
     assert "provider-reported cost: $0.000300" in report
     assert "fake-or-key" not in json.dumps(manifest) + json.dumps(result) + report
 

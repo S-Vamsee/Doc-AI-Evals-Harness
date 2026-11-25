@@ -93,6 +93,17 @@ def request_options(config: ModelConfig) -> dict:
     return {}
 
 
+def upstream_provider(response) -> str | None:
+    """The company that actually served the call, when the gateway names it.
+
+    OpenRouter returns it as a top-level "provider" field; a direct endpoint does not.
+    """
+    value = getattr(response, "provider", None)
+    if value is None:
+        value = (getattr(response, "model_extra", None) or {}).get("provider")
+    return value if isinstance(value, str) and value else None
+
+
 def usage_cost(usage) -> float | None:
     """The provider-reported cost in USD, when the provider sends one."""
     if usage is None:

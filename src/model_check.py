@@ -34,6 +34,7 @@ def check_model(model_request=None, out=None) -> int:
     usage = reply.get("usage") or {}
     cost = reply.get("cost_usd")
     print(f"Reply: {reply['content'].strip()[:80]}", file=out)
+    print(f"Served by: {reply.get('upstream_provider') or 'not reported'}", file=out)
     print(f"Tokens in/out: {usage.get('prompt_tokens')}/{usage.get('completion_tokens')}; "
           f"time: {reply.get('latency_seconds')}s; provider-reported cost: "
           + (f"${cost:.6f}" if cost is not None else "not reported"), file=out)
