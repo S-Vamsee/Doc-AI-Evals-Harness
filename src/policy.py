@@ -182,7 +182,7 @@ def verify_text_record(record: FactRecord, page: pymupdf.Page,
         return _with_state(record, "uncertain", "The quote does not support the typed value.",
                            "evidence_check")
     if (field_spec or {}).get("label_status") is not None:
-        return _check_printed_label(record, matches, quote, field_spec)
+        return _check_printed_label(record, matches, quote, field_spec, page)
     relation_words = {word for word in re.findall(r"[a-z]+", record.relation.casefold())
                       if len(word) >= 3}
     quote_words = set(re.findall(r"[a-z]+", quote.casefold()))
@@ -210,11 +210,23 @@ def verify_text_record(record: FactRecord, page: pymupdf.Page,
 
 
 def _check_printed_label(record: FactRecord, matches: list, quote: str,
-                         field_spec: dict) -> FactRecord:
+                         field_spec: dict, page: pymupdf.Page | None = None) -> FactRecord:
     """Support means the quote carries the owner-approved printed label for this field."""
     from src.printed_labels import quote_has_label
 
     status, label = field_spec["label_status"], field_spec.get("printed_label", "")
+    if status == "table_cell":
+        column = field_spec["table_column"]
+        cell = _table_cell(page, matches, record.value, field_spec.get("type"), label, column,
+                           field_spec.get("date_order")) if page is not None else None
+        if cell is None:
+            return _with_state(record, "uncertain",
+                               f'The value is not printed in the "{label}" row under the '
+                               f'"{column}" column.', "evidence_check")
+        box = [round(cell.x0, 2), round(cell.y0, 2), round(cell.x1, 2), round(cell.y1, 2)]
+        return _with_state(record, "verified",
+                           f'Code found the value in the "{label}" row under the "{column}" '
+                           "column.", "evidence_check", box, support="supported")
     if status == "not_in_text_layer":
         return _with_state(record, "uncertain",
                            f'The printed label "{label}" is in the page image but not in its '
@@ -229,6 +241,14 @@ def _check_printed_label(record: FactRecord, matches: list, quote: str,
         return _with_state(record, "uncertain",
                            f'The quote does not contain the printed label "{label}".',
                            "evidence_check")
+    role_words = field_spec.get("role_words")
+    if role_words and not _value_follows_role_word(record.value, quote, role_words,
+                                                   field_spec.get("type"),
+                                                   field_spec.get("date_order")):
+        listed = " or ".join(f'"{word}"' for word in role_words)
+        return _with_state(record, "uncertain",
+                           f"The value does not come right after {listed}, so the quote does "
+                           "not show which of its values this field is.", "evidence_check")
     rect = matches[0]
     box = [round(rect.x0, 2), round(rect.y0, 2), round(rect.x1, 2), round(rect.y1, 2)]
     where = ("" if len(matches) == 1 else
@@ -236,6 +256,64 @@ def _check_printed_label(record: FactRecord, matches: list, quote: str,
     return _with_state(record, "verified",
                        f'Code found the quote with its printed label "{label}".' + where,
                        "evidence_check", box, support="supported")
+
+
+ROLE_WINDOW = 3  # words after a role word that may hold the value: "to 400.00 USD"
+
+
+def _value_follows_role_word(value: object, quote: str, role_words: list[str],
+                             field_type: str | None, date_order: str | None) -> bool:
+    """True when the value is printed within a few words after one of the role words."""
+    words = quote.split()
+    folded = [re.sub(r"^\W+|\W+$", "", word).casefold() for word in words]
+    for role in role_words:
+        role_parts = role.casefold().split()
+        for start in range(len(folded) - len(role_parts) + 1):
+            if folded[start:start + len(role_parts)] != role_parts:
+                continue
+            after = " ".join(words[start + len(role_parts):
+                                   start + len(role_parts) + ROLE_WINDOW])
+            if value_supported_by_quote(value, after, field_type, date_order=date_order):
+                return True
+    return False
+
+
+def _same_row(a: pymupdf.Rect, b: pymupdf.Rect) -> bool:
+    overlap = min(a.y1, b.y1) - max(a.y0, b.y0)
+    return overlap >= 0.5 * min(a.height, b.height)
+
+
+def _table_cell(page: pymupdf.Page, matches: list, value: object, field_type: str | None,
+                row_label: str, column: str, date_order: str | None) -> pymupdf.Rect | None:
+    """The printed cell holding the value, when it sits in the row and column named.
+
+    Row: the cell is on the same line as the row label, to its right. Column: of all the
+    words on the header line, the column header is the one closest to the cell
+    horizontally. The cell must also be inside the model's quote, so the check is about
+    the value the model pointed at.
+    """
+    words = [pymupdf.Rect(item[:4]) for item in page.get_text("words")]
+    texts = [item[4] for item in page.get_text("words")]
+    rows = page.search_for(row_label)
+    headers = page.search_for(column)
+    for rect, text in zip(words, texts):
+        if not any(rect.intersects(match) for match in matches):
+            continue
+        if not value_supported_by_quote(value, text, field_type, date_order=date_order):
+            continue
+        if not any(_same_row(rect, row) and row.x1 <= rect.x0 for row in rows):
+            continue
+        centre = (rect.x0 + rect.x1) / 2
+        for header in headers:
+            if header.y1 > rect.y0:
+                continue
+            distance = abs(centre - (header.x0 + header.x1) / 2)
+            rivals = [other for other in words if _same_row(other, header)
+                      and not header.contains(pymupdf.Point((other.x0 + other.x1) / 2,
+                                                            (other.y0 + other.y1) / 2))]
+            if all(distance < abs(centre - (other.x0 + other.x1) / 2) for other in rivals):
+                return rect
+    return None
 
 
 def _tokens(value: str) -> list[str]:

@@ -1,0 +1,349 @@
+{
+  "owner_approved": true,
+  "approved_on": "2026-11-29",
+  "scope": "15 development text PDFs; scanned documents are approved separately on Day 6",
+  "rules": {
+    "none_printed": "always uncertain",
+    "label on the line above its value": "counts"
+  },
+  "documents": {
+    "contract_amendment_001": {
+      "amendment_reference": {
+        "status": "label",
+        "label": "Amendment reference"
+      },
+      "effective_date": {
+        "status": "label",
+        "label": "Effective date"
+      },
+      "old_expense_cap": {
+        "status": "in_sentence",
+        "label": "expense cap",
+        "role_words": [
+          "from"
+        ]
+      },
+      "new_expense_cap": {
+        "status": "in_sentence",
+        "label": "expense cap",
+        "role_words": [
+          "to"
+        ]
+      },
+      "acceptance_window_days": {
+        "status": "in_sentence",
+        "label": "acceptance window",
+        "role_words": [
+          "to"
+        ]
+      }
+    },
+    "contract_offer_001": {
+      "employer_name": {
+        "status": "label",
+        "label": "Employer"
+      },
+      "candidate_name_with_id": {
+        "status": "label",
+        "label": "Candidate"
+      },
+      "start_date": {
+        "status": "label",
+        "label": "Start date"
+      },
+      "hourly_rate": {
+        "status": "label",
+        "label": "Hourly rate"
+      },
+      "offer_expiry_date": {
+        "status": "label",
+        "label": "Offer expires"
+      }
+    },
+    "filing_001": {
+      "company_name": {
+        "status": "none_printed"
+      },
+      "fiscal_year_end_date": {
+        "status": "label",
+        "label": "For the year ended"
+      },
+      "gross_profit_2024_thousands": {
+        "status": "table_cell",
+        "label": "Gross profit",
+        "column": "2024"
+      },
+      "net_income_2024_thousands": {
+        "status": "table_cell",
+        "label": "Net income",
+        "column": "2024"
+      }
+    },
+    "form_001": {
+      "applicant_name": {
+        "status": "label",
+        "label": "Full Name"
+      },
+      "applicant_role": {
+        "status": "label",
+        "label": "Title/Role"
+      },
+      "applicant_organization": {
+        "status": "label",
+        "label": "Organization"
+      },
+      "project_name": {
+        "status": "label",
+        "label": "Project Name"
+      },
+      "project_type": {
+        "status": "label",
+        "label": "Project Type"
+      },
+      "application_due_date": {
+        "status": "in_sentence",
+        "label": "due by"
+      }
+    },
+    "form_handwritten_001": {
+      "patient_name": {
+        "status": "label",
+        "label": "Patient name"
+      },
+      "form_date": {
+        "status": "label",
+        "label": "Date"
+      },
+      "symptoms": {
+        "status": "label",
+        "label": "Symptoms"
+      },
+      "instruction": {
+        "status": "label",
+        "label": "Rx note"
+      },
+      "signature": {
+        "status": "label",
+        "label": "Signature"
+      }
+    },
+    "form_library_001": {
+      "organization_name": {
+        "status": "none_printed"
+      },
+      "form_title": {
+        "status": "none_printed"
+      },
+      "membership_types": {
+        "status": "label",
+        "label": "Membership type"
+      },
+      "interests_list": {
+        "status": "label",
+        "label": "Interests"
+      },
+      "full_name": {
+        "status": "not_needed"
+      }
+    },
+    "invoice_001": {
+      "invoice_number": {
+        "status": "label",
+        "label": "Invoice no."
+      },
+      "invoice_date": {
+        "status": "label",
+        "label": "Invoice date"
+      },
+      "due_date": {
+        "status": "label",
+        "label": "Due date"
+      },
+      "vendor_name": {
+        "status": "none_printed"
+      },
+      "total_amount": {
+        "status": "label",
+        "label": "Total due"
+      }
+    },
+    "invoice_002": {
+      "invoice_number": {
+        "status": "label",
+        "label": "Invoice"
+      },
+      "vendor_name": {
+        "status": "none_printed"
+      },
+      "customer_name": {
+        "status": "label",
+        "label": "Bill to"
+      },
+      "total_amount": {
+        "status": "label",
+        "label": "Total"
+      },
+      "due_date": {
+        "status": "not_needed"
+      }
+    },
+    "invoice_003": {
+      "supplier_name_with_id": {
+        "status": "label",
+        "label": "Supplier"
+      },
+      "buyer_name": {
+        "status": "label",
+        "label": "Bill to"
+      },
+      "invoice_date": {
+        "status": "label",
+        "label": "Invoice date"
+      },
+      "due_date": {
+        "status": "label",
+        "label": "Due date"
+      },
+      "total_amount": {
+        "status": "label",
+        "label": "Total due"
+      }
+    },
+    "notice_001": {
+      "notice_date": {
+        "status": "none_printed"
+      },
+      "first_affected_area": {
+        "status": "table_header",
+        "label": "Area"
+      },
+      "interruption_date": {
+        "status": "table_header",
+        "label": "Date"
+      },
+      "start_time": {
+        "status": "table_header",
+        "label": "Hours"
+      },
+      "end_time": {
+        "status": "table_header",
+        "label": "Hours"
+      },
+      "issuer_name": {
+        "status": "none_printed"
+      }
+    },
+    "receipt_001": {
+      "merchant_name": {
+        "status": "none_printed"
+      },
+      "purchase_date": {
+        "status": "none_printed"
+      },
+      "total_amount": {
+        "status": "label",
+        "label": "TOTAL"
+      },
+      "payment_method": {
+        "status": "label",
+        "label": "Paid by"
+      }
+    },
+    "receipt_002": {
+      "merchant_name": {
+        "status": "none_printed"
+      },
+      "order_number": {
+        "status": "label",
+        "label": "Order"
+      },
+      "purchase_date": {
+        "status": "none_printed"
+      },
+      "total_amount": {
+        "status": "label",
+        "label": "TOTAL"
+      },
+      "customer_name": {
+        "status": "not_needed"
+      }
+    },
+    "statement_001": {
+      "bank_name": {
+        "status": "none_printed"
+      },
+      "account_holder": {
+        "status": "label",
+        "label": "Account holder"
+      },
+      "account_number": {
+        "status": "label",
+        "label": "Account number"
+      },
+      "period_start_date": {
+        "status": "label",
+        "label": "Statement period"
+      },
+      "opening_balance": {
+        "status": "label",
+        "label": "Opening balance"
+      },
+      "closing_balance": {
+        "status": "label",
+        "label": "Closing balance"
+      },
+      "routing_number": {
+        "status": "not_needed"
+      }
+    },
+    "utility_001": {
+      "provider_name": {
+        "status": "none_printed"
+      },
+      "account_number": {
+        "status": "label",
+        "label": "Account"
+      },
+      "billing_period_start": {
+        "status": "label",
+        "label": "Billing period"
+      },
+      "billing_period_end": {
+        "status": "label",
+        "label": "Billing period"
+      },
+      "total_due": {
+        "status": "label",
+        "label": "Total due"
+      },
+      "meter_serial_number": {
+        "status": "not_needed"
+      }
+    },
+    "w2_001": {
+      "employer_name": {
+        "status": "not_in_text_layer",
+        "label": "Employer's name, address, and ZIP code"
+      },
+      "employee_name": {
+        "status": "not_in_text_layer",
+        "label": "Employee's first name and initial"
+      },
+      "tax_year": {
+        "status": "none_printed"
+      },
+      "social_security_wages": {
+        "status": "not_in_text_layer",
+        "label": "Social security wages"
+      },
+      "wages": {
+        "status": "not_in_text_layer",
+        "label": "Wages, tips, other compensation"
+      },
+      "federal_income_tax_withheld": {
+        "status": "not_in_text_layer",
+        "label": "Federal income tax withheld"
+      }
+    }
+  }
+}

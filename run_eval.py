@@ -94,6 +94,9 @@ def load_truth(path: Path, doc_id: str, page_count: int) -> dict:
         if labels is not None:
             item["label_status"] = labels[item["field"]]["status"]
             item["printed_label"] = labels[item["field"]].get("label", "")
+            for source, target in (("column", "table_column"), ("role_words", "role_words")):
+                if source in labels[item["field"]]:
+                    item[target] = labels[item["field"]][source]
     truth["shared_rules"] = definitions["shared_rules"]
     truth["definitions_source"] = str(DEFINITIONS_PATH.relative_to(ROOT)).replace("\\", "/")
     return truth

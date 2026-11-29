@@ -12,13 +12,19 @@ LABELS_PATH = Path(__file__).resolve().parents[1] / "data" / "printed_labels.jso
 
 # label            the label is printed with the value, on the same line
 # in_sentence      the value sits in a sentence; the anchor words must be in the quote
+# table_cell       the value is a table cell: "label" is its row label and "column" its
+#                  column header; code checks the cell's position, not the quote's words
 # table_header     the label is a column header, so it cannot be in the row's quote
 # none_printed     nothing printed says what the value is (letterhead names, signatures)
 # not_in_text_layer the label is printed in the page image but missing from the text
 # not_needed       the answer is null, so there is nothing to support
-STATUSES = {"label", "in_sentence", "table_header", "none_printed", "not_in_text_layer",
-            "not_needed"}
-NEEDS_LABEL = {"label", "in_sentence"}
+#
+# Optional "role_words" (label and in_sentence only): when one sentence holds two values
+# for the same label ("increased from 250 to 400"), the value must come right after one
+# of these words ("from" for the old value, "to" for the new one).
+STATUSES = {"label", "in_sentence", "table_cell", "table_header", "none_printed",
+            "not_in_text_layer", "not_needed"}
+NEEDS_LABEL = {"label", "in_sentence", "table_cell"}
 
 
 @lru_cache(maxsize=1)
@@ -36,6 +42,14 @@ def load_printed_labels(path: Path = LABELS_PATH) -> dict:
                 raise ValueError(f"Unknown label status for {doc_id}.{name}")
             if entry["status"] in NEEDS_LABEL and not str(entry.get("label", "")).strip():
                 raise ValueError(f"{doc_id}.{name} needs its printed label")
+            if entry["status"] == "table_cell" and not str(entry.get("column", "")).strip():
+                raise ValueError(f"{doc_id}.{name} needs its column header")
+            words = entry.get("role_words")
+            if words is not None and (entry["status"] not in {"label", "in_sentence"}
+                                      or not isinstance(words, list) or not words
+                                      or not all(isinstance(w, str) and w.strip()
+                                                 for w in words)):
+                raise ValueError(f"{doc_id}.{name} has invalid role words")
     return documents
 
 
