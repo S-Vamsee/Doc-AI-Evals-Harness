@@ -751,9 +751,12 @@ def value_supported_by_quote(value: object, quote: str,
                 return True
         return False
     if field_type == "identifier":
+        # The value must be the whole printed identifier: "NV-10482" is not supported by
+        # "#NV-10482", because a dropped prefix makes a different identifier. Only spaces,
+        # brackets, quote marks and sentence punctuation may surround it.
         target = str(value).strip()
-        return bool(re.search(r"(?<![\w])" + re.escape(target) + r"(?![\w])",
-                              quote, flags=re.I))
+        return bool(re.search(r"(?<![^\s(\[\"'“‘])" + re.escape(target)
+                              + r"(?![^\s)\]\"'”’,.;:·])", quote, flags=re.I))
     return bool(_plain(value)) and _plain(value) in _plain(quote)
 
 

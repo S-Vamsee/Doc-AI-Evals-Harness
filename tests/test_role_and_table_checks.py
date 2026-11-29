@@ -89,6 +89,24 @@ def test_table_cell_row_and_column(filing, row, value, quote, state):
         assert checked.check_layer == "support" and "row under" in checked.reason
 
 
+@pytest.mark.parametrize("value,state", [("#NV-10482", "verified"), ("NV-10482", "uncertain")])
+def test_identifier_with_a_dropped_prefix_is_not_supported(value, state):
+    """Live finding, 29 Nov: "NV-10482" was verified from "Order #NV-10482" in 3 of 3 runs."""
+    with pymupdf.open(ROOT / "data" / "pdfs" / "receipt_002.pdf") as pdf:
+        checked = verify_text_record(
+            _record("order_number", value, "Order #NV-10482  2026-01-06 14:12"), pdf[0],
+            {"type": "identifier", "label_status": "label", "printed_label": "Order"})
+    assert checked.state == state, checked.reason
+
+
+@pytest.mark.parametrize("quote", ["Invoice no. INV-2026-0142", "Invoice: INV-2026-0142 ·",
+                                   "(INV-2026-0142)", "ref INV-2026-0142."])
+def test_identifier_boundaries_that_are_fine(quote):
+    from src.policy import value_supported_by_quote
+    assert value_supported_by_quote("INV-2026-0142", quote, "identifier")
+    assert not value_supported_by_quote("NV-2026-0142", quote, "identifier")
+
+
 def test_table_cell_must_be_inside_the_quote(filing):
     """A correct value is not verified from a quote that points somewhere else."""
     checked = verify_text_record(_record("x", "6,561", "Gross profit 30,333 19,418", page=2),
