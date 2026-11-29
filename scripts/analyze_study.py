@@ -70,6 +70,7 @@ def load_observations(run_dirs: list[Path]) -> tuple[list[dict], dict]:
                     "correct": field.get("exact") == "pass",
                     "verified": field.get("evidence_state") == "verified",
                     "kind": record.get("evidence_kind"),
+                    "failed": field.get("answer_status") == "extraction_failure",
                 })
         runs[run] = {"provider": "/".join(sorted(pins)), "cost": cost, "pages": len(pages),
                      "incomplete_pages": incomplete}
@@ -134,6 +135,9 @@ def tiebreak(rows: list[dict], scope: str) -> dict:
 
 
 def analyse(rows: list[dict], runs: dict) -> dict:
+    """Failed calls (refused, busy, broken reply) are counted on their own and kept out of
+    every answer-quality measure, so an outage can never look like a wrong answer."""
+    all_rows, rows = rows, [r for r in rows if not r.get("failed")]
     answered = [r for r in rows if r["value"] is not None]
     verified = [r for r in answered if r["verified"]]
     unverified = [r for r in answered if not r["verified"]]
@@ -144,10 +148,12 @@ def analyse(rows: list[dict], runs: dict) -> dict:
     per_provider = {}
     for provider in providers:
         mine = [r for r in rows if r["provider"] == provider]
+        everything = [r for r in all_rows if r["provider"] == provider]
         ans = [r for r in mine if r["value"] is not None]
         ver = [r for r in ans if r["verified"]]
         per_provider[provider] = {
             "runs": sum(info["provider"] == provider for info in runs.values()),
+            "failed_calls": rate(sum(bool(r.get("failed")) for r in everything), len(everything)),
             "value_correct": rate(sum(r["correct"] for r in mine), len(mine)),
             "verified": rate(len(ver), len(mine)),
             "verified_but_wrong": sum(not r["correct"] for r in ver),
@@ -163,7 +169,9 @@ def analyse(rows: list[dict], runs: dict) -> dict:
         kinds[r["kind"] or "unknown"][0] += not r["correct"]
         kinds[r["kind"] or "unknown"][1] += 1
     return {
-        "runs": len(runs), "observations": len(rows), "providers": per_provider,
+        "runs": len(runs), "observations": len(rows),
+        "failed_calls": rate(sum(bool(r.get("failed")) for r in all_rows), len(all_rows)),
+        "providers": per_provider,
         "change_rate": change_rate(rows),
         "provider_change_rate": provider_change_rate(rows),
         "error_when_verified": rate(sum(not r["correct"] for r in verified), len(verified)),
@@ -188,12 +196,14 @@ def _pct(item: dict) -> str:
 
 def render(result: dict) -> str:
     lines = [f"# Study analysis: {result['runs']} runs, {result['observations']} field answers", "",
+             f"Failed calls, kept out of every measure below: {_pct(result['failed_calls'])}", "",
              "## Per provider", "",
-             "| Provider | Runs | Value correct | Verified | Verified but wrong | "
+             "| Provider | Runs | Failed calls | Value correct | Verified | Verified but wrong | "
              "Error when verified | Error when not verified | Incomplete pages | Cost |",
-             "| --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
+             "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |"]
     for name, p in result["providers"].items():
-        lines.append(f"| {name} | {p['runs']} | {_pct(p['value_correct'])} | {_pct(p['verified'])} "
+        lines.append(f"| {name} | {p['runs']} | {_pct(p['failed_calls'])} | "
+                     f"{_pct(p['value_correct'])} | {_pct(p['verified'])} "
                      f"| {p['verified_but_wrong']} | {_pct(p['error_when_verified'])} | "
                      f"{_pct(p['error_when_not_verified'])} | {p['incomplete_pages']} | "
                      f"${p['cost_usd']:.4f} |")

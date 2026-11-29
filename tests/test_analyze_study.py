@@ -72,3 +72,14 @@ def test_error_rates_split_by_verified_and_lucky_correct():
     assert (result["automation"]["k"], result["automation"]["n"]) == (2, 4)
     assert result["cost_per_correct_verified_field"] == pytest.approx(0.05 / 2)
     assert "95% range" in study.render(result)
+
+
+def test_failed_calls_are_counted_apart_and_never_scored_as_wrong():
+    ok = _row("r1", "a", "10", True, True)
+    failed = {**_row("r2", "a", None, False, False), "failed": True}
+    runs = {r: {"provider": "a", "cost": 0.0, "pages": 1, "incomplete_pages": 0}
+            for r in ("r1", "r2")}
+    result = study.analyse([ok, failed], runs)
+    assert (result["failed_calls"]["k"], result["failed_calls"]["n"]) == (1, 2)
+    assert result["providers"]["a"]["value_correct"]["n"] == 1
+    assert result["change_rate"]["all"]["n"] == 0  # the failed run is not a "change"
