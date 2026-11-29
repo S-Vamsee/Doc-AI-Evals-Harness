@@ -22,9 +22,17 @@ LABELS_PATH = Path(__file__).resolve().parents[1] / "data" / "printed_labels.jso
 # Optional "role_words" (label and in_sentence only): when one sentence holds two values
 # for the same label ("increased from 250 to 400"), the value must come right after one
 # of these words ("from" for the old value, "to" for the new one).
+#
+# letterhead       no label: the value is the name printed in the page's top lines
+# only_date        no label: the page prints exactly one date, and it is the value
+# image_label      the label is printed only in the page image (a W-2 box title); it is
+#                  read with Tesseract directly above the value
+#
+# Optional "cell_order" (table_cell only): the value is that numbered value in its cell,
+# from the left ("08:00 - 16:00": start is 1, end is 2).
 STATUSES = {"label", "in_sentence", "table_cell", "table_header", "none_printed",
-            "not_in_text_layer", "not_needed"}
-NEEDS_LABEL = {"label", "in_sentence", "table_cell"}
+            "not_in_text_layer", "not_needed", "letterhead", "only_date", "image_label"}
+NEEDS_LABEL = {"label", "in_sentence", "table_cell", "image_label"}
 
 
 @lru_cache(maxsize=1)
@@ -50,6 +58,10 @@ def load_printed_labels(path: Path = LABELS_PATH) -> dict:
                                       or not all(isinstance(w, str) and w.strip()
                                                  for w in words)):
                 raise ValueError(f"{doc_id}.{name} has invalid role words")
+            order = entry.get("cell_order")
+            if order is not None and (entry["status"] != "table_cell"
+                                      or not isinstance(order, int) or not 1 <= order <= 9):
+                raise ValueError(f"{doc_id}.{name} has an invalid cell order")
     return documents
 
 

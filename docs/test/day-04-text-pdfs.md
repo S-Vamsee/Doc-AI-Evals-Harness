@@ -57,3 +57,19 @@ and still scored. Counted as a failure, not dropped.
 
 The table check has only been tried on one statement layout (two year columns). Notice tables
 are next. Labels are per document and do not carry over to new documents.
+
+## After the five new kinds of evidence (same saved replies, re-checked offline)
+
+| | Run 1 | Run 2 | Run 3 |
+| --- | --- | --- | --- |
+| Value correct | 77 / 79 | 77 / 79 | 77 / 79 |
+| Verified | 67 / 79 | 67 / 79 | 67 / 79 |
+| Verified but wrong | 0 | 0 | 0 |
+
+Verified by kind, each run: label 43, letterhead 7, table cell 5, image label 5, role word 3,
+label above 2, only date 2.
+
+Still not verified (correctly): the filing's company name (on the ninth line of a cover page),
+the library form's title (second line, not the letterhead), the notice's issuer (second line)
+and date (the page prints three dates), and the notice's first affected area (a column-header
+field with no row label to its left).

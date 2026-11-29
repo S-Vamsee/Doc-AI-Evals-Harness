@@ -43,3 +43,27 @@ cases it must reject. Each check was then switched off to confirm the tests fail
 What it does not do yet: notice tables still use the older "column header" status and stay
 uncertain; they have their own layout and need their own test. Labels are per document, so
 they do not carry over to new documents; a per-field word list is the planned next step.
+
+## Addition, 29 Nov: five more kinds of evidence
+
+Every verified fact now records which evidence proved it (`evidence_kind`):
+
+| Kind | What code checks | Strength |
+| --- | --- | --- |
+| label | the owner-approved label is in the quote | strong |
+| label_above | the line directly above the quote is a heading that starts with the label and prints no number | strong |
+| role_word | label in the quote, and the value comes right after its role word ("from", "to") | strong |
+| table_cell | the value's cell is on its row label's line and under its column header; optional order within a shared cell | strong |
+| image_label | Tesseract reads the label in the page image directly above the value, starting at its left edge | strong, depends on OCR |
+| letterhead | the value is the whole name on the page's first line that is not only document-type words, in the top fifth | weaker: position, not a word |
+| only_date | the page prints exactly one date, and it is the value | weaker: position, not a word |
+
+Also fixed: a one-line quote copied with the page text's wide gaps ("Larkfield Stationers <gap>
+TAX INVOICE") is found, as long as no other printed words sit in the gaps. List answers are
+supported when every item is printed in the quote in order.
+
+Safeguards, each shown to matter by switching it off: letterhead ignores document-type lines
+and names printed lower down (a customer); the label above must be a heading, so "TOTAL 380.00"
+cannot lend its label to "Paid by card 380.00"; a table value must be the smallest run of
+words, so "08:00 - 16:00" cannot stand in for "16:00"; a cell runs from its header's left
+edge, so "2026" in the date column is not counted as the first time.

@@ -89,6 +89,9 @@ class FactRecord(BaseModel):
     human_verdict: Literal["right", "wrong", "missing"] | None
     evidence_support: Literal["supported", "unsupported", "role_not_printed"] | None = None
     check_layer: Literal["presence", "support", "value"] | None = None
+    # Which printed evidence proved a verified fact (see src/printed_labels.py).
+    evidence_kind: Literal["label", "label_above", "role_word", "table_cell", "letterhead",
+                           "only_date", "image_label", "quote"] | None = None
     source_call: Literal["keyed", "open"] | None = None
     overlaps_keyed_field: bool = False
     keyed_disagreement: bool | None = None
@@ -119,7 +122,16 @@ def _with_state(record: FactRecord, state: str, reason: str, stage: str,
     data["stage"] = stage
     data["evidence"]["bbox"] = bbox
     data["evidence_support"] = support
+    if state != "verified":
+        data["evidence_kind"] = None
     return FactRecord.model_validate(data)
+
+
+def _verified(record: FactRecord, reason: str, rect, kind: str) -> FactRecord:
+    box = [round(rect.x0, 2), round(rect.y0, 2), round(rect.x1, 2), round(rect.y1, 2)]
+    checked = _with_state(record, "verified", reason, "evidence_check", box,
+                          support="supported")
+    return checked.model_copy(update={"evidence_kind": kind})
 
 
 def find_quote(page: pymupdf.Page, quote: str) -> list:
@@ -133,7 +145,7 @@ def find_quote(page: pymupdf.Page, quote: str) -> list:
     """
     lines = [line.strip() for line in quote.splitlines() if line.strip()]
     if len(lines) < 2:
-        return page.search_for(quote)
+        return page.search_for(quote) or _find_spaced_line(page, quote)
     page_text = " ".join(page.get_text().split())
     occurrences = page_text.count(" ".join(" ".join(lines).split()))
     if not occurrences:
@@ -146,6 +158,40 @@ def find_quote(page: pymupdf.Page, quote: str) -> list:
         below = [rect for rect in found if rect.y0 >= box.y0] or found
         box |= below[0]
     return [box] * occurrences
+
+
+def _find_spaced_line(page: pymupdf.Page, quote: str) -> list:
+    """A one-line quote copied with the page text's wide gaps between its parts.
+
+    The model is given the page text laid out as printed, so "Larkfield Stationers
+    <wide gap> TAX INVOICE" is an exact copy. It is found only when every part is printed
+    on the same line, left to right, with no other words between the parts.
+    """
+    parts = [part.strip() for part in re.split(r"\s{2,}", quote.strip()) if part.strip()]
+    if len(parts) < 2:
+        return []
+    words = [pymupdf.Rect(item[:4]) for item in page.get_text("words")]
+    found = []
+    for first in page.search_for(parts[0]):
+        chain = [first]
+        for part in parts[1:]:
+            nexts = [rect for rect in page.search_for(part)
+                     if _same_row(rect, chain[-1]) and rect.x0 >= chain[-1].x1]
+            if not nexts:
+                break
+            nearest = min(nexts, key=lambda rect: rect.x0)
+            between = [w for w in words if _same_row(w, nearest)
+                       and w.x0 >= chain[-1].x1 - 0.5 and w.x1 <= nearest.x0 + 0.5
+                       and not chain[-1].contains(w) and not nearest.contains(w)]
+            if between:
+                break
+            chain.append(nearest)
+        else:
+            box = pymupdf.Rect(chain[0])
+            for rect in chain[1:]:
+                box |= rect
+            found.append(box)
+    return found
 
 
 def verify_text_record(record: FactRecord, page: pymupdf.Page,
@@ -203,10 +249,7 @@ def verify_text_record(record: FactRecord, page: pymupdf.Page,
     elif len(matches) != 1:
         return _with_state(record, "uncertain", "The quote occurs in multiple places.",
                            "evidence_check")
-    rect = matches[0]
-    box = [round(rect.x0, 2), round(rect.y0, 2), round(rect.x1, 2), round(rect.y1, 2)]
-    return _with_state(record, "verified", "Code found the quoted value at this box.",
-                       "evidence_check", box, support="supported")
+    return _verified(record, "Code found the quoted value at this box.", matches[0], "quote")
 
 
 def _check_printed_label(record: FactRecord, matches: list, quote: str,
@@ -215,18 +258,44 @@ def _check_printed_label(record: FactRecord, matches: list, quote: str,
     from src.printed_labels import quote_has_label
 
     status, label = field_spec["label_status"], field_spec.get("printed_label", "")
+    field_type, date_order = field_spec.get("type"), field_spec.get("date_order")
     if status == "table_cell":
         column = field_spec["table_column"]
-        cell = _table_cell(page, matches, record.value, field_spec.get("type"), label, column,
-                           field_spec.get("date_order")) if page is not None else None
+        order = field_spec.get("cell_order")
+        cell = _table_cell(page, matches, record.value, field_type, label, column,
+                           date_order, order) if page is not None else None
+        which = "" if not order else f" as value {order} in its cell"
         if cell is None:
             return _with_state(record, "uncertain",
                                f'The value is not printed in the "{label}" row under the '
-                               f'"{column}" column.', "evidence_check")
-        box = [round(cell.x0, 2), round(cell.y0, 2), round(cell.x1, 2), round(cell.y1, 2)]
-        return _with_state(record, "verified",
-                           f'Code found the value in the "{label}" row under the "{column}" '
-                           "column.", "evidence_check", box, support="supported")
+                               f'"{column}" column{which}.', "evidence_check")
+        return _verified(record, f'Code found the value in the "{label}" row under the '
+                                 f'"{column}" column{which}.', cell, "table_cell")
+    if status == "letterhead":
+        rect = _letterhead(page, matches, record.value, field_type) if page else None
+        if rect is None:
+            return _with_state(record, "uncertain",
+                               "The value is not the name printed at the top of the page.",
+                               "evidence_check")
+        return _verified(record, "Code found the value in the page's top lines, where the "
+                                 "issuer's name is printed.", rect, "letterhead")
+    if status == "only_date":
+        rect = _only_date(page, matches, record.value, date_order) if page else None
+        if rect is None:
+            return _with_state(record, "uncertain",
+                               "The page does not print exactly one date, or it is not this one.",
+                               "evidence_check")
+        return _verified(record, "Code found this is the only date printed on the page.", rect,
+                         "only_date")
+    if status == "image_label":
+        rect = _image_label(page, matches, record.value, field_type, date_order, label) \
+            if page else None
+        if rect is None:
+            return _with_state(record, "uncertain",
+                               f'Reading the page image did not find the printed label "{label}" '
+                               "directly above the value.", "ocr")
+        return _verified(record, f'Code read the printed label "{label}" in the page image '
+                                 "directly above the value.", rect, "image_label")
     if status == "not_in_text_layer":
         return _with_state(record, "uncertain",
                            f'The printed label "{label}" is in the page image but not in its '
@@ -237,10 +306,14 @@ def _check_printed_label(record: FactRecord, matches: list, quote: str,
                if status == "table_header" else "no label is printed for it")
         return _with_state(record, "uncertain", f"Value found, but {why}.", "evidence_check",
                            support="role_not_printed")
+    kind = "label"
     if not quote_has_label(quote, label):
-        return _with_state(record, "uncertain",
-                           f'The quote does not contain the printed label "{label}".',
-                           "evidence_check")
+        above = _label_above(page, matches, label) if page is not None else None
+        if above is None:
+            return _with_state(record, "uncertain",
+                               f'The quote does not contain the printed label "{label}".',
+                               "evidence_check")
+        matches, kind = [above], "label_above"
     role_words = field_spec.get("role_words")
     if role_words and not _value_follows_role_word(record.value, quote, role_words,
                                                    field_spec.get("type"),
@@ -249,13 +322,14 @@ def _check_printed_label(record: FactRecord, matches: list, quote: str,
         return _with_state(record, "uncertain",
                            f"The value does not come right after {listed}, so the quote does "
                            "not show which of its values this field is.", "evidence_check")
-    rect = matches[0]
-    box = [round(rect.x0, 2), round(rect.y0, 2), round(rect.x1, 2), round(rect.y1, 2)]
+    if role_words:
+        kind = "role_word"
     where = ("" if len(matches) == 1 else
              f" The same labelled line is printed {len(matches)} times; the first is used.")
-    return _with_state(record, "verified",
-                       f'Code found the quote with its printed label "{label}".' + where,
-                       "evidence_check", box, support="supported")
+    reason = (f'Code found the printed label "{label}" on the line directly above the quote.'
+              if kind == "label_above" else
+              f'Code found the quote with its printed label "{label}".' + where)
+    return _verified(record, reason, matches[0], kind)
 
 
 ROLE_WINDOW = 3  # words after a role word that may hold the value: "to 400.00 USD"
@@ -283,36 +357,219 @@ def _same_row(a: pymupdf.Rect, b: pymupdf.Rect) -> bool:
     return overlap >= 0.5 * min(a.height, b.height)
 
 
+def _centre_x(rect: pymupdf.Rect) -> float:
+    return (rect.x0 + rect.x1) / 2
+
+
+def _text_lines(page: pymupdf.Page) -> list[list[tuple[pymupdf.Rect, str]]]:
+    """The page's words grouped into printed lines, top to bottom, each left to right."""
+    lines: list[list[tuple[pymupdf.Rect, str]]] = []
+    for item in sorted(page.get_text("words"), key=lambda w: (round(w[1]), w[0])):
+        rect = pymupdf.Rect(item[:4])
+        for line in lines:
+            if _same_row(rect, line[0][0]):
+                line.append((rect, item[4]))
+                break
+        else:
+            lines.append([(rect, item[4])])
+    for line in lines:
+        line.sort(key=lambda word: word[0].x0)
+    return sorted(lines, key=lambda line: min(rect.y0 for rect, _ in line))
+
+
+def _under_header(rect: pymupdf.Rect, header: pymupdf.Rect, words: list) -> bool:
+    """The header is the nearest word on its line, horizontally, to this cell."""
+    if header.y1 > rect.y0:
+        return False
+    distance = abs(_centre_x(rect) - _centre_x(header))
+    rivals = [other for other in words if _same_row(other, header)
+              and not header.contains(pymupdf.Point(_centre_x(other),
+                                                    (other.y0 + other.y1) / 2))]
+    return all(distance < abs(_centre_x(rect) - _centre_x(other)) for other in rivals)
+
+
 def _table_cell(page: pymupdf.Page, matches: list, value: object, field_type: str | None,
-                row_label: str, column: str, date_order: str | None) -> pymupdf.Rect | None:
+                row_label: str, column: str, date_order: str | None,
+                order: int | None = None) -> pymupdf.Rect | None:
     """The printed cell holding the value, when it sits in the row and column named.
 
     Row: the cell is on the same line as the row label, to its right. Column: of all the
     words on the header line, the column header is the one closest to the cell
     horizontally. The cell must also be inside the model's quote, so the check is about
-    the value the model pointed at.
+    the value the model pointed at. With ``order`` (a cell holding "08:00 – 16:00"), the
+    value must be that numbered value in the cell, counted from the left.
     """
     words = [pymupdf.Rect(item[:4]) for item in page.get_text("words")]
-    texts = [item[4] for item in page.get_text("words")]
     rows = page.search_for(row_label)
     headers = page.search_for(column)
-    for rect, text in zip(words, texts):
-        if not any(rect.intersects(match) for match in matches):
+    for line in _text_lines(page):
+        for start in range(len(line)):
+            for size in range(1, 7):
+                window = line[start:start + size]
+                if len(window) < size:
+                    break
+                rect = pymupdf.Rect(window[0][0])
+                for word, _ in window[1:]:
+                    rect |= word
+                text = " ".join(t for _, t in window)
+                if not any(rect.intersects(match) for match in matches):
+                    continue
+                if not value_supported_by_quote(value, text, field_type,
+                                                date_order=date_order):
+                    continue
+                # Only the smallest run of words that is the value: "08:00 - 16:00" must not
+                # stand in for "16:00", or its position would be the wrong cell's.
+                if size > 1 and any(value_supported_by_quote(
+                        value, " ".join(t for _, t in part), field_type,
+                        date_order=date_order) for part in (window[1:], window[:-1])):
+                    continue
+                if not any(_same_row(rect, row) and row.x1 <= rect.x0 for row in rows):
+                    continue
+                for header in headers:
+                    if not _under_header(rect, header, words):
+                        continue
+                    if order:
+                        # A cell runs from its header's left edge to the next header's.
+                        later = [other.x0 for other in words if _same_row(other, header)
+                                 and other.x0 > header.x1]
+                        right = min(later) - 2 if later else float("inf")
+                        in_cell = [word for word, t in line if re.search(r"\d", t)
+                                   and header.x0 - 2 <= word.x0 < right]
+                        if len(in_cell) < order or in_cell[order - 1] != window[0][0]:
+                            continue
+                    return rect
+    return None
+
+
+DOCUMENT_TYPE_WORDS = {"invoice", "tax", "receipt", "statement", "account", "bill", "notice",
+                       "sample", "specimen", "copy", "original", "page", "of", "the", "a",
+                       "fictional", "test", "document", "form"}
+
+
+def _letterhead(page: pymupdf.Page, matches: list, value: object,
+                field_type: str | None) -> pymupdf.Rect | None:
+    """The value is the name on the page's first name line, in its top fifth.
+
+    The first name line is the topmost line that is not made only of document-type words
+    ("INVOICE - SAMPLE", "TAX INVOICE"). A name printed lower down, such as the customer's,
+    is never the letterhead, and a document-type phrase is never a name.
+    """
+    words = set(re.findall(r"[a-z]+", str(value).casefold()))
+    if not words or words <= DOCUMENT_TYPE_WORDS:
+        return None
+    first = next((line for line in _text_lines(page)
+                  if not set(re.findall(r"[a-z]+", " ".join(t for _, t in line).casefold()))
+                  <= DOCUMENT_TYPE_WORDS), None)
+    if first is None:
+        return None
+    for match in matches:
+        for line in (first,):
+            for start in range(len(line)):
+                for end in range(start + 1, len(line) + 1):
+                    rect = pymupdf.Rect(line[start][0])
+                    for word, _ in line[start + 1:end]:
+                        rect |= word
+                    text = " ".join(t for _, t in line[start:end])
+                    if (rect.intersects(match) and rect.y1 <= page.rect.height * 0.2
+                            and _plain(value) == _plain(text)):
+                        return rect
+    return None
+
+
+DATE_PATTERNS = (r"\b\d{4}-\d{2}-\d{2}\b", r"\b\d{1,2}\s+[A-Za-z]+\s+\d{4}\b",
+                 r"\b[A-Za-z]+\s+\d{1,2},\s*\d{4}\b", r"\b\d{1,2}/\d{1,2}/\d{4}\b")
+
+
+def _only_date(page: pymupdf.Page, matches: list, value: object,
+               date_order: str | None) -> pymupdf.Rect | None:
+    """The page prints exactly one date, and it is the value."""
+    expected = _date_value(value, date_order)
+    if expected is None:
+        return None
+    text = " ".join(page.get_text().split())
+    dates = {_date_value(found.group(), date_order) for pattern in DATE_PATTERNS
+             for found in re.finditer(pattern, text)}
+    if dates != {expected}:
+        return None
+    for match in matches:
+        if value_supported_by_quote(value, page.get_textbox(match), "date",
+                                    date_order=date_order):
+            return match
+    return None
+
+
+def _label_above(page: pymupdf.Page, matches: list, label: str) -> pymupdf.Rect | None:
+    """The label is printed on the line directly above the quote, starting near it.
+
+    That line must be a heading: it starts with the label and prints no number of its own.
+    "TOTAL 380.00" above "Paid by card 380.00" is a labelled value, not a heading, so it
+    can never lend its label to the line below.
+    """
+    lines = _text_lines(page)
+    for match in matches:
+        above = [line for line in lines
+                 if max(rect.y1 for rect, _ in line) <= match.y0 + 1]
+        if not above:
             continue
-        if not value_supported_by_quote(value, text, field_type, date_order=date_order):
+        nearest = max(above, key=lambda line: max(rect.y1 for rect, _ in line))
+        gap = match.y0 - max(rect.y1 for rect, _ in nearest)
+        if gap > 2 * match.height / max(1, round(match.height / 14)):
             continue
-        if not any(_same_row(rect, row) and row.x1 <= rect.x0 for row in rows):
+        near = [(rect, text) for rect, text in nearest if rect.x1 >= match.x0 - 40]
+        heading = " ".join(text for _, text in near)
+        if (near and near[0][0].x0 <= match.x0 + 40 and not re.search(r"\d", heading)
+                and _tokens(heading)[:len(_tokens(label))] == _tokens(label)):
+            return match
+    return None
+
+
+_OCR_WORDS: dict[tuple[str, int], list[dict]] = {}
+
+
+def _image_label(page: pymupdf.Page, matches: list, value: object, field_type: str | None,
+                 date_order: str | None, label: str) -> pymupdf.Rect | None:
+    """A form whose labels exist only in the page image (a W-2's box titles).
+
+    Tesseract reads the page image. The value must be printed in the text layer, and the
+    line Tesseract reads directly above it must start near the value and contain the
+    owner-approved label as whole words. OCR mistakes leave the fact uncertain.
+    """
+    from src.printed_labels import quote_has_label
+    from src.scan_evidence import read_tesseract_words
+
+    key = (page.parent.name, page.number)
+    if key not in _OCR_WORDS:
+        _OCR_WORDS[key] = read_tesseract_words(page, dpi=300)
+    ocr = [(pymupdf.Rect(word["bbox"]), word["text"]) for word in _OCR_WORDS[key]]
+    candidates = list(matches)
+    if len(matches) > 1 and all(_same_row(rect, matches[0]) for rect in matches):
+        joined = pymupdf.Rect(matches[0])  # one quote printed in pieces along a line
+        for rect in matches[1:]:
+            joined |= rect
+        candidates.append(joined)
+    for match in candidates:
+        if not value_supported_by_quote(value, page.get_textbox(match), field_type,
+                                        date_order=date_order):
             continue
-        centre = (rect.x0 + rect.x1) / 2
-        for header in headers:
-            if header.y1 > rect.y0:
+        above = [(rect, text) for rect, text in ocr
+                 if rect.y1 <= match.y0 + 1 and match.y0 - rect.y1 <= 14
+                 and match.x0 - 40 <= rect.x0 <= match.x1 + 120]
+        if not above:
+            continue
+        bottom = max(rect.y1 for rect, _ in above)
+        line = sorted([(rect, text) for rect, text in above if abs(rect.y1 - bottom) < 3],
+                      key=lambda word: word[0].x0)
+        wanted = _tokens(label)
+        for start in range(len(line)):
+            if abs(line[start][0].x0 - match.x0) > 40:
                 continue
-            distance = abs(centre - (header.x0 + header.x1) / 2)
-            rivals = [other for other in words if _same_row(other, header)
-                      and not header.contains(pymupdf.Point((other.x0 + other.x1) / 2,
-                                                            (other.y0 + other.y1) / 2))]
-            if all(distance < abs(centre - (other.x0 + other.x1) / 2) for other in rivals):
-                return rect
+            # The label starts the line; a printed box number ("1", "c") may come first.
+            for skip in (0, 1):
+                if skip and not re.fullmatch(r"\w{1,2}", line[start][1]):
+                    continue
+                read = _tokens(" ".join(text for _, text in line[start + skip:]))
+                if wanted and read[:len(wanted)] == wanted:
+                    return match
     return None
 
 
@@ -757,7 +1014,20 @@ def value_supported_by_quote(value: object, quote: str,
         target = str(value).strip()
         return bool(re.search(r"(?<![^\s(\[\"'“‘])" + re.escape(target)
                               + r"(?![^\s)\]\"'”’,.;:·])", quote, flags=re.I))
-    return bool(_plain(value)) and _plain(value) in _plain(quote)
+    if bool(_plain(value)) and _plain(value) in _plain(quote):
+        return True
+    # A list answer ("Adult, Student, Senior") is supported when every item is printed in
+    # the quote, in the same order, as the page lays a list out without commas.
+    items = [_plain(item) for item in str(value).split(",") if _plain(item)]
+    if len(items) < 2:
+        return False
+    position, text = 0, _plain(quote)
+    for item in items:
+        found = re.search(r"(?<!\w)" + re.escape(item) + r"(?!\w)", text[position:])
+        if not found:
+            return False
+        position += found.end()
+    return True
 
 
 def typed_equal(got: object, expected: object, field_type: str,

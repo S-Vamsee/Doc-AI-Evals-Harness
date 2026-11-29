@@ -4,7 +4,8 @@
   "scope": "15 development text PDFs; scanned documents are approved separately on Day 6",
   "rules": {
     "none_printed": "always uncertain",
-    "label on the line above its value": "counts"
+    "label on the line above its value": "counts",
+    "evidence kinds added 29 Nov": "letterhead, only one date, label read from the page image, label-only heading on the line above, table cell order"
   },
   "documents": {
     "contract_amendment_001": {
@@ -62,7 +63,7 @@
     },
     "filing_001": {
       "company_name": {
-        "status": "none_printed"
+        "status": "letterhead"
       },
       "fiscal_year_end_date": {
         "status": "label",
@@ -129,10 +130,10 @@
     },
     "form_library_001": {
       "organization_name": {
-        "status": "none_printed"
+        "status": "letterhead"
       },
       "form_title": {
-        "status": "none_printed"
+        "status": "letterhead"
       },
       "membership_types": {
         "status": "label",
@@ -160,7 +161,7 @@
         "label": "Due date"
       },
       "vendor_name": {
-        "status": "none_printed"
+        "status": "letterhead"
       },
       "total_amount": {
         "status": "label",
@@ -173,7 +174,7 @@
         "label": "Invoice"
       },
       "vendor_name": {
-        "status": "none_printed"
+        "status": "letterhead"
       },
       "customer_name": {
         "status": "label",
@@ -211,34 +212,39 @@
     },
     "notice_001": {
       "notice_date": {
-        "status": "none_printed"
+        "status": "only_date"
       },
       "first_affected_area": {
         "status": "table_header",
         "label": "Area"
       },
       "interruption_date": {
-        "status": "table_header",
-        "label": "Date"
+        "status": "table_cell",
+        "label": "Market Road and Station Lane",
+        "column": "Date"
       },
       "start_time": {
-        "status": "table_header",
-        "label": "Hours"
+        "status": "table_cell",
+        "label": "Market Road and Station Lane",
+        "column": "Hours",
+        "cell_order": 1
       },
       "end_time": {
-        "status": "table_header",
-        "label": "Hours"
+        "status": "table_cell",
+        "label": "Market Road and Station Lane",
+        "column": "Hours",
+        "cell_order": 2
       },
       "issuer_name": {
-        "status": "none_printed"
+        "status": "letterhead"
       }
     },
     "receipt_001": {
       "merchant_name": {
-        "status": "none_printed"
+        "status": "letterhead"
       },
       "purchase_date": {
-        "status": "none_printed"
+        "status": "only_date"
       },
       "total_amount": {
         "status": "label",
@@ -251,14 +257,14 @@
     },
     "receipt_002": {
       "merchant_name": {
-        "status": "none_printed"
+        "status": "letterhead"
       },
       "order_number": {
         "status": "label",
         "label": "Order"
       },
       "purchase_date": {
-        "status": "none_printed"
+        "status": "only_date"
       },
       "total_amount": {
         "status": "label",
@@ -270,7 +276,7 @@
     },
     "statement_001": {
       "bank_name": {
-        "status": "none_printed"
+        "status": "letterhead"
       },
       "account_holder": {
         "status": "label",
@@ -298,7 +304,7 @@
     },
     "utility_001": {
       "provider_name": {
-        "status": "none_printed"
+        "status": "letterhead"
       },
       "account_number": {
         "status": "label",
@@ -322,26 +328,26 @@
     },
     "w2_001": {
       "employer_name": {
-        "status": "not_in_text_layer",
+        "status": "image_label",
         "label": "Employer's name, address, and ZIP code"
       },
       "employee_name": {
-        "status": "not_in_text_layer",
+        "status": "image_label",
         "label": "Employee's first name and initial"
       },
       "tax_year": {
         "status": "none_printed"
       },
       "social_security_wages": {
-        "status": "not_in_text_layer",
+        "status": "image_label",
         "label": "Social security wages"
       },
       "wages": {
-        "status": "not_in_text_layer",
+        "status": "image_label",
         "label": "Wages, tips, other compensation"
       },
       "federal_income_tax_withheld": {
-        "status": "not_in_text_layer",
+        "status": "image_label",
         "label": "Federal income tax withheld"
       }
     }
