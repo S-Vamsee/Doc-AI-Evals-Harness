@@ -40,9 +40,9 @@ How each check was tested: every check has a case it must accept and wrong-but-p
 cases it must reject. Each check was then switched off to confirm the tests fail without it
 (label check off: 6 failures; role words off: 4; column off: 2; row off: 3).
 
-What it does not do yet: notice tables still use the older "column header" status and stay
-uncertain; they have their own layout and need their own test. Labels are per document, so
-they do not carry over to new documents; a per-field word list is the planned next step.
+What it does not do yet: labels are per document, so they do not carry over to new documents;
+a per-field word list is the planned next step. (Notice tables were added later the same day;
+see below.)
 
 ## Addition, 29 Nov: five more kinds of evidence
 
