@@ -20,7 +20,7 @@ Mancer 2), changing from call to call.
 
 ## A false success found and fixed
 
-As first run, all three runs verified `receipt_002.order_number = "NV-10482"`. The page and
+On the first pass, all three runs verified `receipt_002.order_number = "NV-10482"`. The page and
 the key say `#NV-10482`, and the key marks the prefix as part of the identifier. The quote
 `Order #NV-10482` held the label and the characters, so the check accepted it.
 
