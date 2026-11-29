@@ -156,3 +156,61 @@ def test_connection_check_passes_only_on_the_expected_reply():
 
     out = io.StringIO()
     assert check_model(refused, out=out) == 1 and "401" in out.getvalue()
+
+
+def test_a_pinned_provider_may_not_fall_back():
+    config = load_model_config({**OPENROUTER, "HARNESS_PROVIDER_PIN": "deepinfra/fp8"})
+    routing = request_options(config)["extra_body"]["provider"]
+    assert routing == {"require_parameters": True, "only": ["deepinfra/fp8"],
+                       "allow_fallbacks": False}
+    assert endpoint_summary({**OPENROUTER, "HARNESS_PROVIDER_PIN": "deepinfra/fp8"})[
+        "provider_pin"] == "deepinfra/fp8"
+    assert "only" not in request_options(load_model_config(OPENROUTER))["extra_body"]["provider"]
+    with pytest.raises(RuntimeError):
+        load_model_config({"HARNESS_MODEL_API_KEY": "k", "HARNESS_PROVIDER_PIN": "deepinfra/fp8"})
+
+
+def test_busy_provider_is_retried_and_each_retry_recorded(monkeypatch):
+    calls, waits = [], []
+
+    class Busy(Exception):
+        status_code = 429
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+        def create(self, **request):
+            calls.append(1)
+            if len(calls) < 3:
+                raise Busy("rate-limited upstream")
+            choice = SimpleNamespace(message=SimpleNamespace(content='{"ok": true}'),
+                                     finish_reason="stop")
+            return SimpleNamespace(choices=[choice], usage=None, created=1790000000)
+
+    for name, value in OPENROUTER.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(core_pipeline, "OpenAI", FakeClient)
+    monkeypatch.setattr(core_pipeline, "_sleep", waits.append)
+    reply = core_pipeline._live_request([{"role": "user", "content": "hi"}])
+    assert len(calls) == 3 and waits == [5, 15]
+    assert [item["status"] for item in reply["retries"]] == [429, 429]
+
+
+def test_a_bad_request_is_not_retried(monkeypatch):
+    class Bad(Exception):
+        status_code = 400
+
+    class FakeClient:
+        def __init__(self, **kwargs):
+            self.chat = SimpleNamespace(completions=SimpleNamespace(create=self.create))
+
+        def create(self, **request):
+            raise Bad("bad request")
+
+    for name, value in OPENROUTER.items():
+        monkeypatch.setenv(name, value)
+    monkeypatch.setattr(core_pipeline, "OpenAI", FakeClient)
+    monkeypatch.setattr(core_pipeline, "_sleep", lambda s: pytest.fail("should not wait"))
+    with pytest.raises(Bad):
+        core_pipeline._live_request([{"role": "user", "content": "hi"}])

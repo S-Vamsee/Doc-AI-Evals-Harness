@@ -20,7 +20,8 @@ def check_model(model_request=None, out=None) -> int:
     out = out or sys.stdout
     endpoint = endpoint_summary()
     print(f"Provider: {endpoint['provider']} ({endpoint['provider_host']}); "
-          f"model label: {public_model_label()}", file=out)
+          f"model label: {public_model_label()}; pinned to: "
+          f"{endpoint.get('provider_pin') or 'none'}", file=out)
     try:
         reply = (model_request or (lambda m: core_pipeline._live_request(m, max_tokens=20)))(
             CHECK_MESSAGES)

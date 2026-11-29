@@ -38,6 +38,7 @@ class ModelConfig:
     model: str
     label: str
     provider: str
+    provider_pin: str | None = None
 
     @property
     def host(self) -> str:
@@ -60,7 +61,8 @@ def endpoint_summary(env=None) -> dict:
     """Provider and host for run records; needs no key and reveals no secret."""
     env = os.environ if env is None else env
     base_url = _first(env, "HARNESS_MODEL_BASE_URL", "DEEPSEEK_BASE_URL") or DEFAULT_BASE_URL
-    return {"provider": provider_for(base_url), "provider_host": urlparse(base_url).hostname}
+    return {"provider": provider_for(base_url), "provider_host": urlparse(base_url).hostname,
+            "provider_pin": _first(env, "HARNESS_PROVIDER_PIN")}
 
 
 def load_model_config(env=None) -> ModelConfig:
@@ -76,8 +78,11 @@ def load_model_config(env=None) -> ModelConfig:
         if provider in {"openrouter", "other"}:
             raise RuntimeError("No model name is set: add HARNESS_MODEL to the ignored .env file")
         model = DEFAULT_LABEL
+    pin = _first(env, "HARNESS_PROVIDER_PIN")
+    if pin and provider != "openrouter":
+        raise RuntimeError("HARNESS_PROVIDER_PIN only works with an OpenRouter endpoint")
     return ModelConfig(base_url=base_url, api_key=api_key, model=model,
-                       label=public_model_label(env), provider=provider)
+                       label=public_model_label(env), provider=provider, provider_pin=pin)
 
 
 def request_options(config: ModelConfig) -> dict:
@@ -85,8 +90,12 @@ def request_options(config: ModelConfig) -> dict:
     if config.provider == "openrouter":
         # Report real usage cost, only route to providers that honour JSON mode, and turn
         # off hidden reasoning, as the earlier DeepSeek runs did.
-        return {"extra_body": {"usage": {"include": True},
-                               "provider": {"require_parameters": True},
+        # With a pin (an endpoint tag such as "deepinfra/fp8"), only that endpoint may
+        # answer; OpenRouter must fail the call rather than fall back to another company.
+        routing = {"require_parameters": True}
+        if config.provider_pin:
+            routing.update({"only": [config.provider_pin], "allow_fallbacks": False})
+        return {"extra_body": {"usage": {"include": True}, "provider": routing,
                                "reasoning": {"enabled": False}}}
     if config.provider == "deepseek":
         return {"extra_body": {"thinking": {"type": "disabled"}}}

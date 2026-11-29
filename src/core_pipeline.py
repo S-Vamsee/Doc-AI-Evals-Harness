@@ -112,6 +112,19 @@ def _write(path: Path, value: dict | list) -> None:
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+RETRY_WAITS = (5, 15, 45)  # seconds before attempts 2, 3 and 4
+_sleep = time.sleep
+
+
+def _retryable(exc: Exception) -> bool:
+    """Busy or briefly unreachable providers are retried; a bad request is not."""
+    from openai import APIConnectionError, APITimeoutError
+
+    status = getattr(exc, "status_code", None)
+    return status in {408, 429, 500, 502, 503, 504} or isinstance(
+        exc, (APIConnectionError, APITimeoutError))
+
+
 def _live_request(messages: list[dict], *, max_tokens: int = 10000) -> dict:
     config = load_model_config()
     client = OpenAI(api_key=config.api_key, base_url=config.base_url, timeout=180)
@@ -119,7 +132,17 @@ def _live_request(messages: list[dict], *, max_tokens: int = 10000) -> dict:
                "response_format": {"type": "json_object"}, "max_tokens": max_tokens}
     request.update(request_options(config))
     started = time.perf_counter()
-    response = client.chat.completions.create(**request)
+    retries = []
+    for wait in (*RETRY_WAITS, None):
+        try:
+            response = client.chat.completions.create(**request)
+            break
+        except Exception as exc:
+            if wait is None or not _retryable(exc):
+                raise
+            retries.append({"status": getattr(exc, "status_code", None),
+                            "error": type(exc).__name__, "waited_seconds": wait})
+            _sleep(wait)
     usage = response.usage
     return {
         "content": response.choices[0].message.content or "",
@@ -134,6 +157,7 @@ def _live_request(messages: list[dict], *, max_tokens: int = 10000) -> dict:
         "served_model": getattr(response, "model", None),
         "api_created_at": response.created,
         "latency_seconds": round(time.perf_counter() - started, 3),
+        "retries": retries,
     }
 
 
