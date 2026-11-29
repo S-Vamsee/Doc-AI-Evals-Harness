@@ -73,3 +73,10 @@ Still not verified (correctly): the filing's company name (on the ninth line of 
 the library form's title (second line, not the letterhead), the notice's issuer (second line)
 and date (the page prints three dates), and the notice's first affected area (a column-header
 field with no row label to its left).
+
+## Fresh live run with all Day 4 rules (29 Nov)
+
+One new live run, not a re-check: 77 of 79 correct, all 74 answered quotes found on the page,
+67 verified, 0 verified but wrong, no incomplete pages. Evidence kinds and the 5 correct but
+unverified fields were the same as in the offline re-check. Served by Wafer, Nebius, Cohere
+and Venice. Provider-reported cost: $0.0106.
