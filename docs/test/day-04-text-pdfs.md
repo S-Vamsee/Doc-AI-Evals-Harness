@@ -80,3 +80,13 @@ One new live run, not a re-check: 77 of 79 correct, all 74 answered quotes found
 67 verified, 0 verified but wrong, no incomplete pages. Evidence kinds and the 5 correct but
 unverified fields were the same as in the offline re-check. Served by Wafer, Nebius, Cohere
 and Venice. Provider-reported cost: $0.0106.
+
+## Corrections (29 Nov)
+
+- The 67 of 79 was first reported before the owner had approved 21 field settings
+  (letterhead, only date, image label and the notice table). The owner approved all 21,
+  unchanged, on 2026-11-29. They are listed in `data/printed_labels.json`.
+- The evidence rules were built on the same 15 documents they are scored on, so every figure
+  here is a development figure. Only documents never used for building can test them.
+- The image-label check crashed on a computer without Tesseract, and the GitHub test run
+  failed. A missing OCR program now leaves the fact uncertain.

@@ -351,5 +351,31 @@
         "label": "Federal income tax withheld"
       }
     }
+  },
+  "second_approval": {
+    "approved_on": "2026-11-29",
+    "fields": [
+      "filing_001.company_name",
+      "form_library_001.organization_name",
+      "form_library_001.form_title",
+      "invoice_001.vendor_name",
+      "invoice_002.vendor_name",
+      "notice_001.notice_date",
+      "notice_001.interruption_date",
+      "notice_001.start_time",
+      "notice_001.end_time",
+      "notice_001.issuer_name",
+      "receipt_001.merchant_name",
+      "receipt_001.purchase_date",
+      "receipt_002.merchant_name",
+      "receipt_002.purchase_date",
+      "statement_001.bank_name",
+      "utility_001.provider_name",
+      "w2_001.employer_name",
+      "w2_001.employee_name",
+      "w2_001.social_security_wages",
+      "w2_001.wages",
+      "w2_001.federal_income_tax_withheld"
+    ]
   }
 }

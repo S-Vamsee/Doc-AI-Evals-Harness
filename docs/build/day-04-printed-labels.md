@@ -67,3 +67,10 @@ and names printed lower down (a customer); the label above must be a heading, so
 cannot lend its label to "Paid by card 380.00"; a table value must be the smallest run of
 words, so "08:00 - 16:00" cannot stand in for "16:00"; a cell runs from its header's left
 edge, so "2026" in the date column is not counted as the first time.
+
+## Correction, 30 Nov (Day 5)
+
+The "label" kind listed above was too weak: a planted sentence containing the label could
+verify a wrong value. A label must now start its line or column, its value must come directly
+after it, and the same label must not give another value on the page. See
+`docs/test/day-05-bad-input.md`. The saved runs stay at 67 of 79 verified, none wrong.

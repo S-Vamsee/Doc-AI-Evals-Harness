@@ -22,3 +22,10 @@ Add `--fields total_amount,due_date` to ask for named fields. Results go to `res
 
 What it does not do yet: scanned pages are refused or skipped until the second reading is
 wired in. It gives no accuracy figure, because no answer key is used.
+
+## Update, 30 Nov (Day 5)
+
+The tryout command now names pages it could not process instead of calling them empty, marks
+damaged files, refuses more than 50 pages, lists form fields, notes pages that do not look
+English or are partly pictures, and stops when the model service refuses the account. Trying
+two or three real new PDFs with a live model waits for the single run after Day 10.
