@@ -517,10 +517,30 @@ def run_text_page(doc_id: str, pdf_path: Path, page_number: int, source_url: str
             records = compared_records
             stage = "evidence_check"
             if source_mode == "cached_scan":
-                checked = [record if record.state == "failed" else FactRecord.model_validate({
-                    **record.model_dump(), "state": "uncertain", "stage": "ocr",
-                    "reason": "A cached scan reading lacks independent OCR verification.",
-                }) for record in records]
+                from src.policy import verify_scan_record
+                from src.scan_evidence import read_tesseract_words
+
+                try:
+                    independent_words = read_tesseract_words(page)
+                    ocr_error = None
+                except Exception as exc:
+                    independent_words = []
+                    ocr_error = f"{type(exc).__name__}: {exc}"
+                if ocr_error is not None:
+                    warnings.append({"call": "none", "stage": "ocr", "reason":
+                                     f"independent Tesseract reading failed: {ocr_error}"})
+                checked = []
+                for record in records:
+                    if record.state == "failed":
+                        checked.append(record)
+                    elif ocr_error is not None:
+                        checked.append(FactRecord.model_validate({
+                            **record.model_dump(), "state": "uncertain", "stage": "ocr",
+                            "reason": f"The independent Tesseract reading could not be done "
+                                     f"({ocr_error}), so this scanned fact cannot be verified.",
+                        }))
+                    else:
+                        checked.append(verify_scan_record(record, text, independent_words))
             else:
                 checked = [verify_text_record(record, page,
                                               (answer_key or {}).get(record.relation))
@@ -604,6 +624,7 @@ def run_text_page(doc_id: str, pdf_path: Path, page_number: int, source_url: str
                   "source_url": source_url, "page_number": page_number,
                   "source_mode": source_mode,
                   "language": language, "form_fields": fields_on_form,
+                  "independent_reader": "tesseract" if source_mode == "cached_scan" else None,
                   "refused_status": refused_status,
                   "records": [record.model_dump() for record in checked], "counts": counts,
                   "outcome_counts": outcome_counts,

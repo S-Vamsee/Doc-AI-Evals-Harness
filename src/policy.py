@@ -91,7 +91,7 @@ class FactRecord(BaseModel):
     check_layer: Literal["presence", "support", "value"] | None = None
     # Which printed evidence proved a verified fact (see src/printed_labels.py).
     evidence_kind: Literal["label", "label_above", "role_word", "table_cell", "letterhead",
-                           "only_date", "image_label", "quote"] | None = None
+                           "only_date", "image_label", "quote", "independent_ocr"] | None = None
     source_call: Literal["keyed", "open"] | None = None
     overlaps_keyed_field: bool = False
     keyed_disagreement: bool | None = None
@@ -799,8 +799,9 @@ def verify_scan_record(record: FactRecord, vision_text: str,
         return _with_state(record, "uncertain",
                            "Independent OCR did not locate one matching quote at the claimed place.",
                            "evidence_check")
-    return _with_state(record, "verified", "Vision and Tesseract agree at this page box.",
-                       "evidence_check", candidates[0], support="supported")
+    checked = _with_state(record, "verified", "Vision and Tesseract agree at this page box.",
+                          "evidence_check", candidates[0], support="supported")
+    return checked.model_copy(update={"evidence_kind": "independent_ocr"})
 
 
 def record_stage_call(stage: str, operation, retries: int = 0) -> dict:
