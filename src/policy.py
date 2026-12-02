@@ -197,6 +197,23 @@ def _find_spaced_line(page: pymupdf.Page, quote: str) -> list:
 def verify_text_record(record: FactRecord, page: pymupdf.Page,
                        field_spec: dict | None = None) -> FactRecord:
     """Locate a quoted fact in a text page without trusting a model's box."""
+    from src.page_input import tick_boxes
+
+    checked = _verify_text_record(record, page, field_spec)
+    if checked.state != "verified":
+        return checked
+    proof = pymupdf.Rect(checked.evidence.bbox)
+    for box in tick_boxes(page):
+        mark = page.get_textbox(box).strip()
+        if mark and proof.intersects(box) and mark in str(record.value).split():
+            return _with_state(checked, "uncertain",
+                               "The value is the symbol of a tick box, not printed text.",
+                               "text_layer")
+    return checked
+
+
+def _verify_text_record(record: FactRecord, page: pymupdf.Page,
+                        field_spec: dict | None = None) -> FactRecord:
     if record.state == "failed":
         return record
     if record.origin == "inferred":
@@ -288,8 +305,13 @@ def _check_printed_label(record: FactRecord, matches: list, quote: str,
         return _verified(record, "Code found this is the only date printed on the page.", rect,
                          "only_date")
     if status == "image_label":
-        rect = _image_label(page, matches, record.value, field_type, date_order, label) \
-            if page else None
+        try:
+            rect = _image_label(page, matches, record.value, field_type, date_order, label) \
+                if page else None
+        except OcrUnavailable as exc:
+            return _with_state(record, "uncertain",
+                               f"OCR is not available on this computer ({exc}), so the printed "
+                               "label could not be read from the page image.", "ocr")
         if rect is None:
             return _with_state(record, "uncertain",
                                f'Reading the page image did not find the printed label "{label}" '
@@ -314,6 +336,28 @@ def _check_printed_label(record: FactRecord, matches: list, quote: str,
                                f'The quote does not contain the printed label "{label}".',
                                "evidence_check")
         matches, kind = [above], "label_above"
+    elif status == "label" and page is not None:
+        places = [rect for rect, _ in _field_labels(page, label)]
+        placed = [match for match in matches if any(rect.intersects(match) for rect in places)]
+        if not placed:
+            return _with_state(record, "uncertain",
+                               f'The printed label "{label}" does not start its line or column; '
+                               "it is part of other text.", "evidence_check")
+        matches = placed
+        if not field_spec.get("role_words") and not _value_right_after_label(
+                record.value, quote, label, field_type, date_order):
+            return _with_state(record, "uncertain",
+                               "The value does not come directly after the printed label "
+                               f'"{label}".', "evidence_check")
+        if _label_has_another_value(page, record.value, label, field_type, date_order):
+            return _with_state(record, "uncertain",
+                               f'The printed label "{label}" appears more than once with '
+                               "different values.", "evidence_check")
+    if status == "in_sentence" and page is not None and _sentence_has_another_value(
+            page, record.value, label, field_type, date_order):
+        return _with_state(record, "uncertain",
+                           f'The words "{label}" appear in more than one place with different '
+                           "values.", "evidence_check")
     role_words = field_spec.get("role_words")
     if role_words and not _value_follows_role_word(record.value, quote, role_words,
                                                    field_spec.get("type"),
@@ -330,6 +374,111 @@ def _check_printed_label(record: FactRecord, matches: list, quote: str,
               if kind == "label_above" else
               f'Code found the quote with its printed label "{label}".' + where)
     return _verified(record, reason, matches[0], kind)
+
+
+def _field_labels(page: pymupdf.Page, label: str) -> list[tuple[pymupdf.Rect, str]]:
+    """Places where the label begins a printed line or column, with the text after it.
+
+    A label inside a sentence ("report the total due as ...") has words right before it,
+    so it is never one of these places.
+    """
+    wanted, found = _tokens(label), []
+    for line in _text_lines(page):
+        stream = [(index, token) for index, (_, text) in enumerate(line)
+                  for token in _tokens(text)]
+        for start in range(len(stream) - len(wanted) + 1):
+            piece = stream[start:start + len(wanted)]
+            if not wanted or [token for _, token in piece] != wanted:
+                continue
+            first, last = piece[0][0], piece[-1][0]
+            if start and stream[start - 1][0] == first:
+                continue  # the label begins inside a longer word
+            before, inside_text = first, False
+            while before > 0:
+                gap = line[before][0].x0 - line[before - 1][0].x1
+                if gap > 0.8 * line[before][0].height:
+                    break  # a wide gap: the label starts its own column
+                if line[before - 1][1] in {"·", "|", "•"}:
+                    break  # a printed separator does the same
+                if re.search(r"[^\W\d_]", line[before - 1][1]):
+                    inside_text = True
+                    break
+                before -= 1
+            if not inside_text:
+                box = pymupdf.Rect(line[first][0])
+                for rect, _ in line[first:last + 1]:
+                    box |= rect
+                found.append((box, " ".join(text for _, text in line[last + 1:])))
+    return found
+
+
+_BETWEEN = {"to", "until", "through", "usd", "eur", "cad", "inr", "gbp", "rupees"}
+
+
+def _value_right_after_label(value: object, quote: str, label: str, field_type: str | None,
+                             date_order: str | None) -> bool:
+    """Only marks, brackets, or an earlier value may stand between a label and its value."""
+    text = unicodedata.normalize("NFKC", quote)
+    pattern = r"(?<!\w)" + r"\s+".join(re.escape(part) for part in label.split()) + r"(?!\w)"
+
+    def holds(words: list[str]) -> bool:
+        return value_supported_by_quote(value, " ".join(words), field_type,
+                                        date_order=date_order)
+
+    for match in re.finditer(pattern, text, flags=re.I):
+        words = text[match.end():].split()
+        end = next((stop for stop in range(1, len(words) + 1) if holds(words[:stop])), None)
+        if end is None:
+            continue
+        start = max(begin for begin in range(end) if holds(words[begin:end]))
+        between = re.sub(r"\([^)]*\)", " ", " ".join(words[:start]))
+        if all(word in _BETWEEN for word in re.findall(r"[^\W\d_]+", between.casefold())):
+            return True
+    return False
+
+
+_VALUE_START = {
+    "money": r"(?:[A-Z]{3}\s*|[$₹£€]\s*)?\d[\d,]*(?:\.\d+)?",
+    "number": r"\d[\d,]*(?:\.\d+)?",
+    "date": r"(?:\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{4}|\d{1,2}\s+[A-Za-z]+\s+\d{4}"
+            r"|[A-Za-z]+\s+\d{1,2},\s*\d{4})",
+    "identifier": r"#?(?=[\w./-]*\d)\w[\w./-]*",
+}
+
+
+def _label_has_another_value(page: pymupdf.Page, value: object, label: str,
+                             field_type: str | None, date_order: str | None) -> bool:
+    """The same label, printed as a field elsewhere on the page, gives a different value."""
+    shape = _VALUE_START.get(field_type or "")
+    if shape is None:
+        return False
+    for _, after in _field_labels(page, label):
+        after = after.lstrip(" :*.-–—")
+        if re.match(shape, after) and not value_supported_by_quote(
+                value, after, field_type, date_order=date_order):
+            return True
+    return False
+
+
+def _sentence_has_another_value(page: pymupdf.Page, value: object, label: str,
+                                field_type: str | None, date_order: str | None) -> bool:
+    """Another line with the same anchor words gives this field a different value."""
+    from src.printed_labels import quote_has_label
+
+    shape = _VALUE_START.get(field_type or "")
+    if shape is None:
+        return False
+    lines = [" ".join(text for _, text in line) for line in _text_lines(page)]
+    for number, line in enumerate(lines):
+        if not quote_has_label(line, label):
+            continue
+        around, below = line, lines[number + 1:number + 2]
+        if below and not line.rstrip().endswith(".") and not quote_has_label(below[0], label):
+            around += " " + below[0]  # the sentence may run on to the next line
+        if re.search(shape, line) and not value_supported_by_quote(
+                value, around, field_type, date_order=date_order):
+            return True
+    return False
 
 
 ROLE_WINDOW = 3  # words after a role word that may hold the value: "to 400.00 USD"
@@ -523,7 +672,11 @@ def _label_above(page: pymupdf.Page, matches: list, label: str) -> pymupdf.Rect 
     return None
 
 
-_OCR_WORDS: dict[tuple[str, int], list[dict]] = {}
+class OcrUnavailable(RuntimeError):
+    """The page image could not be read; the fact stays uncertain, the run goes on."""
+
+
+_OCR_WORDS: dict[tuple[str, int, str], list[dict]] = {}
 
 
 def _image_label(page: pymupdf.Page, matches: list, value: object, field_type: str | None,
@@ -537,9 +690,14 @@ def _image_label(page: pymupdf.Page, matches: list, value: object, field_type: s
     from src.printed_labels import quote_has_label
     from src.scan_evidence import read_tesseract_words
 
-    key = (page.parent.name, page.number)
+    # The picture itself is part of the key, so one document's reading is never another's.
+    key = (page.parent.name, page.number,
+           hashlib.sha256(page.get_pixmap(dpi=72).samples).hexdigest())
     if key not in _OCR_WORDS:
-        _OCR_WORDS[key] = read_tesseract_words(page, dpi=300)
+        try:
+            _OCR_WORDS[key] = read_tesseract_words(page, dpi=300)
+        except Exception as exc:  # the OCR program or its language data is missing
+            raise OcrUnavailable(type(exc).__name__) from exc
     ocr = [(pymupdf.Rect(word["bbox"]), word["text"]) for word in _OCR_WORDS[key]]
     candidates = list(matches)
     if len(matches) > 1 and all(_same_row(rect, matches[0]) for rect in matches):

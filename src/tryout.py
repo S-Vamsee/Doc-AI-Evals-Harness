@@ -12,12 +12,13 @@ import pymupdf
 
 from src import core_pipeline
 from src.core_pipeline import LOCAL_TRYOUT_SOURCE, run_text_page
+from src.page_input import page_kind
 
 
 ROOT = Path(__file__).resolve().parents[1]
 TRYOUT_ROOT = ROOT / "results" / "tryouts"
 REGISTRY_PATH = ROOT / "data" / "tryout_registry.json"
-MIN_PAGE_TEXT = 40
+MAX_PAGES = 50  # every text page costs at least one paid model call
 _FIELD_NAME = re.compile(r"[a-z][a-z0-9_]*")
 
 
@@ -47,7 +48,7 @@ def inspect_pdf(pdf_path: Path) -> tuple[bytes, list[dict]]:
     if not path.is_file():
         raise TryoutRefused(f"File not found: {path}")
     data = path.read_bytes()
-    if not data.startswith(b"%PDF"):
+    if b"%PDF" not in data[:1024]:  # some programs write a few bytes before the header
         raise TryoutRefused(f"Not a PDF file: {path.name}")
     try:
         document = pymupdf.open(path)
@@ -58,11 +59,21 @@ def inspect_pdf(pdf_path: Path) -> tuple[bytes, list[dict]]:
             raise TryoutRefused(f"This PDF is password-protected: {path.name}")
         if len(document) == 0:
             raise TryoutRefused(f"This PDF has no pages: {path.name}")
+        if len(document) > MAX_PAGES:
+            raise TryoutRefused(f"This PDF has {len(document)} pages; the limit is {MAX_PAGES}. "
+                                "Split it into smaller files.")
         pages = []
-        for number, page in enumerate(document, 1):
-            has_text = len(page.get_text(sort=True).strip()) >= MIN_PAGE_TEXT
-            kind = "text" if has_text else "scan" if page.get_images() else "empty"
-            pages.append({"page": number, "kind": kind})
+        for number in range(1, len(document) + 1):
+            try:
+                kind, note = page_kind(document[number - 1])
+            except Exception as exc:
+                kind, note = "unreadable", f"this page could not be read ({type(exc).__name__})"
+            if document.is_repaired:
+                if kind == "empty":  # a blank page in a damaged file may have lost its content
+                    kind, note = "unreadable", "this page could not be read"
+                note = "; ".join(filter(None, [note, "the file is damaged and was repaired to "
+                                                     "open it, so content may be missing"]))
+            pages.append({"page": number, "kind": kind, "note": note})
     if all(item["kind"] == "scan" for item in pages):
         raise TryoutRefused("This PDF is scanned. Checking scanned pages arrives on Day 6, "
                             "so it cannot be tried yet.")
@@ -134,6 +145,11 @@ def _write_trace(work: Path, name: str, page: int, calls: list[dict]) -> dict:
             fact["evidence"]["bbox"], fact["reason"])) + " |" for fact in records)
     else:
         lines.append("Nothing was checked.")
+    if result.get("form_fields"):
+        lines.extend(["", "Form fields stored in the PDF (not checked as printed text):", "",
+                      "| Field | Kind | Stored value |", "| --- | --- | --- |"])
+        lines.extend(f"| {_cell(item['name'])} | {_cell(item['kind'])} | {_cell(item['value'])} |"
+                     for item in result["form_fields"])
     lines.extend(["", "## 5. Final counts", ""])
     counts = result.get("counts")
     if counts:
@@ -172,18 +188,22 @@ def run_tryout(pdf_path: Path, fields: list[str] | None = None, *,
     data, pages = inspect_pdf(path)
     sha256 = hashlib.sha256(data).hexdigest()
     record_tryout(sha256, len(pages), registry_path)
-    safe_name = re.sub(r"[^A-Za-z0-9_-]", "_", path.stem)[:60] or "document"
+    safe_name = re.sub(r"[^A-Za-z0-9_-]", "_", path.stem)[:30] or "document"
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
     folder = Path(output_root or TRYOUT_ROOT) / f"{safe_name}_{sha256[:8]}" / run_id
     folder.mkdir(parents=True, exist_ok=False)
     rows = []
+    refused = None
     for item in pages:
         number, kind = item["page"], item["kind"]
         if kind != "text":
-            note = ("scanned page, not checked until Day 6" if kind == "scan"
-                    else "empty page, nothing to read")
-            rows.append({"page": number, "status": "skipped" if kind == "scan" else "empty",
-                         "note": note, "counts": None, "cost": 0.0, "trace": None})
+            rows.append({"page": number, "status": "empty" if kind == "empty" else "skipped",
+                         "note": item["note"], "counts": None, "cost": 0.0, "trace": None})
+            continue
+        if refused is not None:
+            rows.append({"page": number, "status": "not attempted",
+                         "note": f"the model service refused this account (code {refused}) on an "
+                                 "earlier page", "counts": None, "cost": 0.0, "trace": None})
             continue
         calls: list[dict] = []
 
@@ -198,8 +218,11 @@ def run_tryout(pdf_path: Path, fields: list[str] | None = None, *,
                              output_root=folder / f"page-{number:03d}", model_request=recorder,
                              requested_fields=fields)
         result = _write_trace(work, path.name, number, calls)
+        refused = result.get("refused_status")
+        notes = [item["note"], *(failure["reason"] for failure in result.get("failures", [])),
+                 *(warning["reason"] for warning in result.get("warnings", []))]
         rows.append({"page": number, "status": "complete" if result.get("complete") else "incomplete",
-                     "note": "; ".join(failure["reason"] for failure in result.get("failures", [])),
+                     "note": "; ".join(filter(None, notes)),
                      "counts": result.get("counts"),
                      "cost": result.get("reference_cost_usd_estimate") or 0.0,
                      "trace": (work / "trace.md").relative_to(folder).as_posix()})

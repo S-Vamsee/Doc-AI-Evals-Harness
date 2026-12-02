@@ -19,6 +19,7 @@ from src.policy import (FactRecord, build_extraction_messages, make_manifest,
 from src.field_definitions import DEFINITIONS_PATH, load_field_definitions
 from src.model_config import (endpoint_summary, load_model_config, public_model_label,
                               request_options, upstream_provider, usage_cost)
+from src.page_input import MIN_PAGE_TEXT, form_fields, page_language, page_warnings
 from src.review import build_review_queue
 from src.score import estimated_cost
 
@@ -112,6 +113,16 @@ def _write(path: Path, value: dict | list) -> None:
     path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
 
 
+OPEN_KINDS = ("party", "identifier", "date_or_time", "amount", "line_item", "labelled_value",
+              "statement", "unclassified")
+ACCOUNT_REFUSED = {401, 402, 403}  # key, credit or access problem: no later call can work
+
+
+def _reason(exc: Exception) -> str:
+    """The error in words, without the account id some gateways put in their messages."""
+    return re.sub(r"user_[A-Za-z0-9]+", "[account id removed]", f"{type(exc).__name__}: {exc}")
+
+
 RETRY_WAITS = (5, 15, 45)  # seconds before attempts 2, 3 and 4
 _sleep = time.sleep
 
@@ -139,10 +150,18 @@ def _live_request(messages: list[dict], *, max_tokens: int = 10000) -> dict:
             break
         except Exception as exc:
             if wait is None or not _retryable(exc):
+                exc.harness_retries = retries
                 raise
             retries.append({"status": getattr(exc, "status_code", None),
                             "error": type(exc).__name__, "waited_seconds": wait})
             _sleep(wait)
+    if not getattr(response, "choices", None):
+        error = getattr(response, "error", None)
+        code = error.get("code") if isinstance(error, dict) else None
+        failure = RuntimeError(f"The model service sent no answer (code {code})")
+        failure.status_code = code
+        failure.harness_retries = retries
+        raise failure
     usage = response.usage
     return {
         "content": response.choices[0].message.content or "",
@@ -333,7 +352,7 @@ def run_text_page(doc_id: str, pdf_path: Path, page_number: int, source_url: str
             page = pdf[page_number - 1]
             text = (page_text_override if page_text_override is not None
                     else page.get_text(sort=True)).strip()
-            if len(text) < 40:
+            if len(text) < MIN_PAGE_TEXT:
                 raise ValueError("Page has no usable text layer")
             requested = list(answer_key or requested_fields or [])
             definitions = load_field_definitions()
@@ -383,6 +402,11 @@ def run_text_page(doc_id: str, pdf_path: Path, page_number: int, source_url: str
             call_failures = []
             keyed_status = {"complete": not requested, "requested_fields": len(requested)}
             warnings: list[dict] = []
+            if source_mode == "text":
+                warnings.extend({"call": "none", "stage": "text_layer", "reason": reason}
+                                for reason in page_warnings(page, text))
+            language, fields_on_form = page_language(text), form_fields(page)
+            refused_status = None
             if requested:
                 try:
                     keyed_reply = requester(keyed_messages)
@@ -394,9 +418,12 @@ def run_text_page(doc_id: str, pdf_path: Path, page_number: int, source_url: str
                                                                         requested, warnings)
                     keyed_status["complete"] = not field_failures
                 except Exception as exc:
-                    reason = f"{type(exc).__name__}: {exc}"
+                    reason = _reason(exc)
+                    if getattr(exc, "status_code", None) in ACCOUNT_REFUSED:
+                        refused_status = exc.status_code
                     call_failures.append({"stage": "extraction", "call": "keyed",
-                                          "attempt": 1, "reason": reason})
+                                          "attempt": 1, "reason": reason,
+                                          "retries": getattr(exc, "harness_retries", [])})
                     field_failures = [{"field": name, "stage": "extraction",
                                        "reason": f"keyed call failed: {reason}"}
                                       for name in requested]
@@ -404,6 +431,9 @@ def run_text_page(doc_id: str, pdf_path: Path, page_number: int, source_url: str
             open_items = []
             open_status = {"complete": False}
             try:
+                if refused_status is not None:
+                    raise RuntimeError("not sent: the model service refused this account "
+                                       f"(code {refused_status})")
                 open_reply = requester(open_messages)
                 raw = open_reply["content"]
                 (work / "open.raw.json").write_text(raw + "\n", encoding="utf-8")
@@ -416,8 +446,11 @@ def run_text_page(doc_id: str, pdf_path: Path, page_number: int, source_url: str
                 open_items = extracted["facts"]
                 open_status["complete"] = True
             except Exception as exc:
+                if getattr(exc, "status_code", None) in ACCOUNT_REFUSED:
+                    refused_status = exc.status_code
                 call_failures.append({"stage": "extraction", "call": "open", "attempt": 1,
-                                      "reason": f"{type(exc).__name__}: {exc}"})
+                                      "reason": _reason(exc),
+                                      "retries": getattr(exc, "harness_retries", [])})
             keyed_items = []
             kind_for_type = {"name": "party", "identifier": "identifier",
                              "date": "date_or_time", "money": "amount", "number": "amount"}
@@ -431,6 +464,13 @@ def run_text_page(doc_id: str, pdf_path: Path, page_number: int, source_url: str
             records = []
             for index, item in enumerate(keyed_items + open_items, 1):
                 source_call = "keyed" if index <= len(keyed_items) else "open"
+                if (source_call == "open" and isinstance(item, dict)
+                        and isinstance(item.get("kind"), str) and item["kind"].strip()
+                        and item["kind"] not in OPEN_KINDS):
+                    warnings.append({"call": "open", "stage": "extraction", "reason":
+                                     f"fact {index}: kind \"{item['kind'][:40]}\" is not one of "
+                                     "the listed kinds; kept as unclassified"})
+                    item = {**item, "kind": "unclassified"}
                 try:
                     records.append(_make_record(item, index, source_call,
                                                 page_number, requested))
@@ -439,7 +479,8 @@ def run_text_page(doc_id: str, pdf_path: Path, page_number: int, source_url: str
                     if source_call == "open":
                         open_status["complete"] = False
                         call_failures.append({"stage": "extraction", "call": "open",
-                                              "attempt": 1, "reason": reason})
+                                              "attempt": 1, "reason": reason,
+                                          "retries": getattr(exc, "harness_retries", [])})
                     else:
                         keyed_status["complete"] = False
                         field_failures.append({"field": item["relation"],
@@ -562,14 +603,17 @@ def run_text_page(doc_id: str, pdf_path: Path, page_number: int, source_url: str
         result = {"complete": complete, "exit_code": int(not complete), "doc_id": doc_id,
                   "source_url": source_url, "page_number": page_number,
                   "source_mode": source_mode,
+                  "language": language, "form_fields": fields_on_form,
+                  "refused_status": refused_status,
                   "records": [record.model_dump() for record in checked], "counts": counts,
                   "outcome_counts": outcome_counts,
                   "kind_counts": {kind: sum(record.kind == kind for record in checked)
-                                  for kind in ("party", "identifier", "date_or_time", "amount",
-                                               "line_item", "labelled_value", "statement",
-                                               "unclassified")},
+                                  for kind in OPEN_KINDS},
                   "scored": scored, "failures": all_failures, "warnings": warnings,
                   "usage": usage,
+                  "retries": {name: item.get("retries") or []
+                              for name, item in (("keyed", keyed_reply), ("open", open_reply))
+                              if item is not None},
                   "call_status": {"keyed": keyed_status, "open": open_status},
                   "open_overlaps": overlap_details,
                   "latency_seconds": sum(float(item.get("latency_seconds", 0.0)) for item in replies),
@@ -587,8 +631,7 @@ def run_text_page(doc_id: str, pdf_path: Path, page_number: int, source_url: str
         (work / "report.md").write_text(_report(result, document_type), encoding="utf-8")
         return work
     except Exception as exc:
-        failure = {"stage": stage, "attempt": 1,
-                   "reason": f"{type(exc).__name__}: {exc}"}
+        failure = {"stage": stage, "attempt": 1, "reason": _reason(exc)}
         result = {"complete": False, "exit_code": 1, "doc_id": doc_id,
                   "source_url": source_url, "page_number": page_number,
                   "failures": [failure]}

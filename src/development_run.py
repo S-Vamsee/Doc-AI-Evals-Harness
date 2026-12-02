@@ -151,11 +151,18 @@ def run_development(*, root: Path = ROOT, output_root: Path | None = None,
                 total_cost += row["reference_cost_usd_estimate"] or 0.0
                 print(f"{doc_id} page {page_number}: " + (
                     "complete" if result["complete"] else "incomplete"), flush=True)
+                refused = result.get("refused_status")
+                if refused is not None:
+                    failures.append({"stage": "account", "reason":
+                                     f"The model service refused this account (code {refused}); "
+                                     "the rest of the run was not attempted"})
+                    break
                 if total_cost > max_cost_usd:
                     failures.append({"stage": "spend_limit", "reason":
                                      "Running hosted estimate exceeded the owner limit"})
                     break
-            if total_cost > max_cost_usd:
+            if total_cost > max_cost_usd or any(item.get("stage") == "account"
+                                                for item in failures):
                 break
         except Exception as exc:
             failures.append({"doc_id": doc_id, "stage": "input_or_ocr",
