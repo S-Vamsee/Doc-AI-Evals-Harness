@@ -83,3 +83,15 @@ def test_failed_calls_are_counted_apart_and_never_scored_as_wrong():
     assert (result["failed_calls"]["k"], result["failed_calls"]["n"]) == (1, 2)
     assert result["providers"]["a"]["value_correct"]["n"] == 1
     assert result["change_rate"]["all"]["n"] == 0  # the failed run is not a "change"
+
+
+def test_repeats_of_one_field_count_once():
+    rows = [_row(f"r{i}", "a", "10", True, True) for i in range(8)] + \
+           [_row(f"r{i}", "a", "x", False, False, field="other") for i in range(8)]
+    runs = {f"r{i}": {"provider": "a", "cost": 0.0, "pages": 1, "incomplete_pages": 0}
+            for i in range(8)}
+    result = study.analyse(rows, runs)
+    assert (result["fields_wrong_when_verified"]["k"],
+            result["fields_wrong_when_verified"]["n"]) == (0, 1)
+    assert (result["fields_wrong_when_not_verified"]["k"],
+            result["fields_wrong_when_not_verified"]["n"]) == (1, 1)

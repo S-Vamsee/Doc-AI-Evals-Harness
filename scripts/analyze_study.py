@@ -134,6 +134,17 @@ def tiebreak(rows: list[dict], scope: str) -> dict:
                for how in ("verified", "majority", "first")}}
 
 
+def by_field(rows: list[dict]) -> dict:
+    """Wrong fields out of distinct document fields: repeats of one field are not new evidence.
+
+    A field counts as wrong if any of its repeats in this group was wrong.
+    """
+    groups = defaultdict(list)
+    for row in rows:
+        groups[(row["doc"], row["field"])].append(row["correct"])
+    return rate(sum(not all(values) for values in groups.values()), len(groups))
+
+
 def analyse(rows: list[dict], runs: dict) -> dict:
     """Failed calls (refused, busy, broken reply) are counted on their own and kept out of
     every answer-quality measure, so an outage can never look like a wrong answer."""
@@ -174,6 +185,8 @@ def analyse(rows: list[dict], runs: dict) -> dict:
         "providers": per_provider,
         "change_rate": change_rate(rows),
         "provider_change_rate": provider_change_rate(rows),
+        "fields_wrong_when_verified": by_field(verified),
+        "fields_wrong_when_not_verified": by_field(unverified),
         "error_when_verified": rate(sum(not r["correct"] for r in verified), len(verified)),
         "error_when_not_verified": rate(sum(not r["correct"] for r in unverified), len(unverified)),
         "lucky_correct": rate(sum(not r["verified"] for r in correct_answered),
@@ -212,6 +225,12 @@ def render(result: dict) -> str:
     for kind, item in result["change_rate"]["by_type"].items():
         lines.append(f"  - {kind}: {_pct(item)}")
     lines += [f"- Provider change rate: {_pct(result['provider_change_rate'])}",
+              f"- Distinct fields wrong when verified: "
+              f"{_pct(result['fields_wrong_when_verified'])}",
+              f"- Distinct fields wrong when not verified: "
+              f"{_pct(result['fields_wrong_when_not_verified'])}",
+              "- The rates below count every repeat of a field. Repeats are not independent, so "
+              "their ranges are too narrow; use the two lines above for conclusions.",
               f"- Error rate when verified: {_pct(result['error_when_verified'])}",
               f"- Error rate when not verified: {_pct(result['error_when_not_verified'])}",
               f"- Lucky-correct rate: {_pct(result['lucky_correct'])}",

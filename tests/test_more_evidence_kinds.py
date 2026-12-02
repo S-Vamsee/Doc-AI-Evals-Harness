@@ -3,6 +3,7 @@
 Live replies from 29 Nov left 24 correct answers unverified. These kinds prove them from
 the page, and each wrong-but-plausible answer below must stay uncertain.
 """
+import os
 from pathlib import Path
 
 import pymupdf
@@ -122,10 +123,38 @@ def test_notice_table(value, quote, spec, state):
 
 # --- labels that exist only in the page image ----------------------------------------------
 
+def _ocr_works():
+    from src.scan_evidence import read_tesseract_words
+    try:
+        return bool(read_tesseract_words(_page("w2_001"), dpi=100))
+    except Exception:
+        return False
+
+
+# On GitHub (CI is set) a missing Tesseract must fail, not hide behind a skip.
+needs_ocr = pytest.mark.skipif(not os.getenv("CI") and not _ocr_works(),
+                               reason="Tesseract is not installed on this computer")
+
+
+def test_missing_ocr_leaves_the_fact_uncertain_instead_of_crashing(monkeypatch):
+    import src.policy as policy
+    import src.scan_evidence as scan
+
+    def missing(*_args, **_kwargs):
+        raise RuntimeError("Tesseract is not installed")
+
+    monkeypatch.setattr(scan, "read_tesseract_words", missing)
+    monkeypatch.setattr(policy, "_OCR_WORDS", {})
+    checked = _check("w2_001", "80,000.00", "80,000.00",
+                     _w2("Wages, tips, other compensation"))
+    assert checked.state == "uncertain" and "OCR is not available" in checked.reason
+
+
 def _w2(label, kind="money"):
     return {"type": kind, "label_status": "image_label", "printed_label": label}
 
 
+@needs_ocr
 @pytest.mark.parametrize("value,quote,label,kind,state", [
     ("80,000.00", "80,000.00", "Wages, tips, other compensation", "money", "verified"),
     ("80,000.00", "80,000.00", "Social security wages", "money", "verified"),

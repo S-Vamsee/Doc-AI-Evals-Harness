@@ -111,7 +111,7 @@ def test_each_run_records_provider_label_and_reported_cost(tmp_path, monkeypatch
                                                   "origin": "extracted",
                                                   "quote": "Invoice number A-17"}]}),
                 "usage": {"prompt_tokens": 40, "completion_tokens": 10}, "cost_usd": 0.0003,
-                "upstream_provider": "DeepInfra",
+                "upstream_provider": "DeepInfra", "retries": [{"status": 429}],
                 "api_created_at": 1790000000, "latency_seconds": 0.1, "finish_reason": "stop"}
 
     run = run_text_page("sample", path, 1, "https://example.org/page.pdf",
@@ -122,6 +122,7 @@ def test_each_run_records_provider_label_and_reported_cost(tmp_path, monkeypatch
     assert manifest["provider"] == "openrouter" and manifest["provider_host"] == "openrouter.ai"
     assert manifest["model_label"] == "vendor/some-model" == result["model_label"]
     assert result["provider_cost_usd"] == 0.0003
+    assert result["retries"] == {"open": [{"status": 429}]}
     assert result["upstream_providers"] == {"open": "DeepInfra"}  # no answer key: no keyed call
     assert "provider-reported cost: $0.000300" in report
     assert "fake-or-key" not in json.dumps(manifest) + json.dumps(result) + report
