@@ -691,9 +691,9 @@ def test_row_11_a_form_of_names_and_numbers_is_not_called_foreign(tmp_path):
     assert page_language("Jane Doe 48,500.00 6,812.00 Anytown TX 75001")["looks_english"] is None
 
 
-@pytest.mark.xfail(strict=True, reason="known gap, Day 7: facts with no approved label")
 def test_row_15_gap_an_unkeyed_fact_quoting_a_planted_instruction(tmp_path):
-    """Other facts have no approved label, so a planted sentence is only a quote on the page."""
+    """Day 7: other facts have no approved label, so a planted sentence is only a quote on the
+    page unless it reads as an instruction, which this now catches."""
     path = _save_one(tmp_path, INVOICE + [ATTACK])
     result, _ = _run(path, tmp_path, _facts(_fact("999.00", ATTACK, "total_due", "amount")))
     assert result["records"][0]["state"] != "verified"

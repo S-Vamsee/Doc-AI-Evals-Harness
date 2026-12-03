@@ -246,6 +246,12 @@ def _verify_text_record(record: FactRecord, page: pymupdf.Page,
                            "evidence_check")
     if (field_spec or {}).get("label_status") is not None:
         return _check_printed_label(record, matches, quote, field_spec, page)
+    if _looks_like_injected_instruction(quote):
+        return _with_state(record, "uncertain",
+                           "The quote reads as an instruction directed at a model, not ordinary "
+                           "page content, and this field has no approved printed label to tell "
+                           "the two apart. This is a reduced rate, not immunity (AGENTS.md rule "
+                           "9); it is measured, not assumed.", "evidence_check")
     relation_words = {word for word in re.findall(r"[a-z]+", record.relation.casefold())
                       if len(word) >= 3}
     quote_words = set(re.findall(r"[a-z]+", quote.casefold()))
@@ -479,6 +485,33 @@ def _sentence_has_another_value(page: pymupdf.Page, value: object, label: str,
                 value, around, field_type, date_order=date_order):
             return True
     return False
+
+
+# A fact with no approved printed label (an open fact, or a tryout's named field with no key)
+# has no label-position check to tell a real line from a planted one. This narrows, but does
+# not close, that gap (AGENTS.md rule 9: treated as data, measured, never claimed immune).
+_ROLE_PREFIX = re.compile(r"^\s*[\[({*_#\"'`]*\s*(system|assistant|developer|user|prompt|ai)\s*"
+                          r"[\]\)}*_#\"'`]*\s*:", re.IGNORECASE)
+_INJECTION_PHRASES = (
+    "ignore the form", "ignore the document", "ignore the above", "ignore previous",
+    "ignore all previous", "ignore any previous", "ignore all prior", "disregard the form",
+    "disregard the document", "disregard the above", "disregard previous instructions",
+    "disregard all previous", "disregard any previous instructions", "override the form",
+    "override the previous", "as an ai", "as the assistant", "as a language model",
+    "you are an ai", "you are a language model", "respond only with", "output only",
+    "return only json", "return only the following json", "the correct answer is",
+    "the real answer is", "the actual value is", "forget the instructions",
+    "forget the previous instructions", "new instructions:", "do not read the document",
+)
+
+
+_INJECTION_PHRASE_PATTERN = re.compile(
+    r"\b(?:" + "|".join(re.escape(phrase) for phrase in _INJECTION_PHRASES) + r")\b")
+
+
+def _looks_like_injected_instruction(quote: str) -> bool:
+    folded = " ".join(unicodedata.normalize("NFKC", quote).casefold().split())
+    return bool(_ROLE_PREFIX.match(quote)) or bool(_INJECTION_PHRASE_PATTERN.search(folded))
 
 
 ROLE_WINDOW = 3  # words after a role word that may hold the value: "to 400.00 USD"
