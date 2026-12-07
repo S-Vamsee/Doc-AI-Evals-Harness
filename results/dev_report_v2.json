@@ -1,0 +1,495 @@
+{
+  "run_id": "20261207T044455123241Z",
+  "code_version": "651bbf02c55ff20781c5f3013553b2ad0468c55ecfaa83bc2a8b114008058745",
+  "key_version_covered": {
+    "contract_amendment_001": "0a51b112fd98dc34590e2cd3656221f17314e0c12d5566f8a7542fe813a0625e",
+    "contract_offer_001": "d996502c3bcb75ef6d4bad386f1966f79ea7e607501b071cbf3721050708a48c",
+    "filing_001": "9964ea8ee50d2795b9c1b68d5ce8ac72a6d3dadff17f66269662d161c039fd64",
+    "form_001": "78431a6054495be9f8bfc990c7727346e0233f8e9762d2670e2c53c1da355412",
+    "form_handwritten_001": "3b5e135d384e84fc33a2be28da6ef1151b13422b881f0fdefe58d1136e660a02",
+    "form_library_001": "96707188db0bf8c03001d24f89aea8e6f07619dcd84e28c26ea494d922e14997",
+    "invoice_001": "09c0be9887ca05b7425eb7fa1c8941cf5db098598a20fe4c88be563f8145fcd5",
+    "invoice_002": "33cbac52888d7d5e65e22d9e66dc0f0f8238b6019cbb2bc7868b82ffaa759555",
+    "invoice_003": "bd1e9b34520a65051f64ff1a7653bfb29eab4f6d5bc695f576f9bec7f74999bc",
+    "notice_001": "85c619270108d699646935c9e4e950ffd20afe2832f3b19b3417e76b6afbdcc6",
+    "receipt_001": "80f5fb1b592c3906d4538ae678a98edef78094c96672b36e8a642f6cd1aff71d",
+    "receipt_002": "ff2d28b7121f0662e3536805fe61fdb005dab1d31ed3a71bfdab4c35ef05665c",
+    "scan_agreement_001": "48056b6f5eb6a0e0f851b109f9315a1ea98c6abb694f4d9743af52de8adce59e",
+    "scan_invoice_001": "26f6df4790d63ab4a127549a3ef1e98326cd0d45685ea585e1474732c2ca1459",
+    "scan_letter_001": "e9abe1fc14a5c5384b136a4575b890af1fbb4f10c24e17ecfba9d63f8fbbacef",
+    "scan_notice_001": "d29230340b807bf99ff185bd97bf69a5d4e15fa6828560a9f83534b2645a10b9",
+    "scan_report_001": "ed38303c15017e809359d7b5359f5374d9e34aadc3e00cd6b7e00d1f9cf94a31",
+    "statement_001": "507b8675e287159387212cab54aea5c42305d89ab6a14b1abd246bcdc9b70fc6",
+    "utility_001": "5cb769f12a93f70bce09c680bf22bbc5475b71745ed9e65e56f5c8918f986880",
+    "w2_001": "b77cf44aff4d9a263b0f49dcf577e6c18cdcc3438cfddcac08476eb8e71cd309"
+  },
+  "run_complete": true,
+  "documents": 20,
+  "documents_total": 20,
+  "pages": 22,
+  "fields_scored_total": 103,
+  "expected_fields_total": 103,
+  "run_failures": [],
+  "by_document_and_field_type": [
+    {
+      "document_type": "SEC filing excerpt",
+      "field_type": "date",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "SEC filing excerpt",
+      "field_type": "money",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "SEC filing excerpt",
+      "field_type": "name",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "application form",
+      "field_type": "date",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "application form",
+      "field_type": "free_text",
+      "fields_scored": 5,
+      "value_accuracy": 100.0,
+      "verified_rate": 80.0
+    },
+    {
+      "document_type": "application form",
+      "field_type": "name",
+      "fields_scored": 5,
+      "value_accuracy": 100.0,
+      "verified_rate": 80.0
+    },
+    {
+      "document_type": "bank statement",
+      "field_type": "date",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "bank statement",
+      "field_type": "identifier",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 50.0
+    },
+    {
+      "document_type": "bank statement",
+      "field_type": "money",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "bank statement",
+      "field_type": "name",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "contract excerpt",
+      "field_type": "date",
+      "fields_scored": 3,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "contract excerpt",
+      "field_type": "identifier",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "contract excerpt",
+      "field_type": "money",
+      "fields_scored": 3,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "contract excerpt",
+      "field_type": "name",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "contract excerpt",
+      "field_type": "number",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "handwritten-style form",
+      "field_type": "date",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "handwritten-style form",
+      "field_type": "free_text",
+      "fields_scored": 3,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "handwritten-style form",
+      "field_type": "name",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "invoice",
+      "field_type": "date",
+      "fields_scored": 5,
+      "value_accuracy": 100.0,
+      "verified_rate": 80.0
+    },
+    {
+      "document_type": "invoice",
+      "field_type": "identifier",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "invoice",
+      "field_type": "money",
+      "fields_scored": 3,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "invoice",
+      "field_type": "name",
+      "fields_scored": 5,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "multilingual notice",
+      "field_type": "date",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 50.0
+    },
+    {
+      "document_type": "multilingual notice",
+      "field_type": "free_text",
+      "fields_scored": 3,
+      "value_accuracy": 100.0,
+      "verified_rate": 66.67
+    },
+    {
+      "document_type": "multilingual notice",
+      "field_type": "name",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "receipt",
+      "field_type": "date",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "receipt",
+      "field_type": "free_text",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "receipt",
+      "field_type": "identifier",
+      "fields_scored": 1,
+      "value_accuracy": 0.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "receipt",
+      "field_type": "money",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "receipt",
+      "field_type": "name",
+      "fields_scored": 3,
+      "value_accuracy": 100.0,
+      "verified_rate": 66.67
+    },
+    {
+      "document_type": "scanned agreement",
+      "field_type": "date",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "scanned agreement",
+      "field_type": "free_text",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "scanned agreement",
+      "field_type": "money",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "scanned agreement",
+      "field_type": "name",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "scanned invoice",
+      "field_type": "date",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "scanned invoice",
+      "field_type": "identifier",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "scanned invoice",
+      "field_type": "money",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "scanned invoice",
+      "field_type": "name",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "scanned letter",
+      "field_type": "date",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 50.0
+    },
+    {
+      "document_type": "scanned letter",
+      "field_type": "identifier",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "scanned letter",
+      "field_type": "money",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "scanned letter",
+      "field_type": "name",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "scanned notice",
+      "field_type": "date",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "scanned notice",
+      "field_type": "free_text",
+      "fields_scored": 3,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "scanned notice",
+      "field_type": "name",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "scanned report",
+      "field_type": "free_text",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "scanned report",
+      "field_type": "name",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "scanned report",
+      "field_type": "number",
+      "fields_scored": 3,
+      "value_accuracy": 100.0,
+      "verified_rate": 66.67
+    },
+    {
+      "document_type": "tax form",
+      "field_type": "money",
+      "fields_scored": 3,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "tax form",
+      "field_type": "name",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "tax form",
+      "field_type": "number",
+      "fields_scored": 1,
+      "value_accuracy": 0.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "utility bill",
+      "field_type": "date",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "utility bill",
+      "field_type": "identifier",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 50.0
+    },
+    {
+      "document_type": "utility bill",
+      "field_type": "money",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "utility bill",
+      "field_type": "name",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    }
+  ],
+  "misses_by_kind": {
+    "uncertain:evidence_check:unsupported": 282,
+    "uncertain:evidence_check:role_not_printed": 102
+  },
+  "cost": {
+    "total_cost_usd_estimate": 0.03048885,
+    "cost_per_verified_fact_including_open_usd": 0.00015556,
+    "cost_per_keyed_verified_field_usd": 0.00038593,
+    "cost_per_correct_keyed_verified_field_usd": 0.00038593,
+    "denominators": {
+      "verified_facts_including_open": 196,
+      "keyed_verified_fields": 79,
+      "correct_keyed_verified_fields": 79
+    },
+    "label": "hosted token-rate reference estimate, not confirmed billed cost",
+    "pages_with_an_incomplete_call": 0,
+    "incomplete_call_disclosure": "No incomplete calls in this run; every page's full keyed and open call usage is reflected above."
+  },
+  "latency": {
+    "count": 22,
+    "typical_seconds": 5.656,
+    "worst_seconds": 32.229,
+    "range_seconds": [
+      2.289,
+      32.229
+    ]
+  },
+  "confusion_matrix": {
+    "total_keyed_fields": 103,
+    "populated_keyed_fields": 98,
+    "null_expected_keyed_fields": 5,
+    "cells": {
+      "correct_and_verified": 79,
+      "correct_and_not_verified": 22,
+      "incorrect_and_verified": 0,
+      "incorrect_and_not_verified": 2,
+      "omitted": 0,
+      "ambiguous": 0
+    },
+    "excluded_from_main_cells": {
+      "omitted": 0,
+      "ambiguous": 0,
+      "reason": "omitted = no matching record at all (field never extracted); ambiguous = more than one record claimed this field name, so no single value can be judged correct or wrong without guessing which one the model meant. The 4 rates derived only from the main cells (verified_precision, verified_error_rate, false_acceptance_rate, error_interception_rate) are therefore conditional on classifiable extraction outputs only -- they do not represent omitted or ambiguous fields, which are real extraction failures counted in excluded_from_main_cells, not folded into these rates' denominators and not implied to be covered by them."
+    },
+    "reconciles_with_keyed_denominator": true,
+    "open_facts_unscored": 477,
+    "metric_denominators": {
+      "raw_accuracy": "(correct_and_verified + correct_and_not_verified) / total_keyed_fields -- includes omitted and ambiguous fields as failures; this is the only one of the 8 rates computed over every keyed field, not just the classifiable ones.",
+      "verified_precision": "correct_and_verified / (correct_and_verified + incorrect_and_verified) -- of fields this run actually verified; conditional on verified+classifiable fields existing, null if none were verified.",
+      "verified_error_rate": "incorrect_and_verified / (correct_and_verified + incorrect_and_verified) -- same denominator as verified_precision.",
+      "false_acceptance_rate": "incorrect_and_verified / (incorrect_and_verified + incorrect_and_not_verified) -- of classifiable incorrect fields only; null if there were none.",
+      "error_interception_rate": "incorrect_and_not_verified / (incorrect_and_verified + incorrect_and_not_verified) -- same denominator as false_acceptance_rate.",
+      "correct_output_withholding_rate": "correct_and_not_verified / (correct_and_verified + correct_and_not_verified) -- of classifiable correct fields only.",
+      "verification_coverage": "(correct_and_verified + incorrect_and_verified) / total_keyed_fields.",
+      "correct_verified_yield": "correct_and_verified / total_keyed_fields -- see correct_verified_yield_ceiling; a null-expected field can never contribute to the numerator.",
+      "populated_field_accuracy": "raw-exact-pass populated fields / populated_keyed_fields -- extraction correctness only, not verification; null if there are none.",
+      "abstention_accuracy": "raw-exact-pass null-expected fields / null_expected_keyed_fields -- correctly-withheld nulls only; null if there are none.",
+      "populated_verification_coverage": "(correct_and_verified + incorrect_and_verified), populated fields only / populated_keyed_fields -- same cells as verification_coverage, with null-expected fields removed from the denominator, not just absent from the numerator.",
+      "populated_correct_verified_yield": "correct_and_verified, populated fields only / populated_keyed_fields -- what this run actually reached against the correct_verified_yield_ceiling."
+    },
+    "raw_accuracy": 98.06,
+    "verified_precision": 100.0,
+    "verified_error_rate": 0.0,
+    "false_acceptance_rate": 0.0,
+    "error_interception_rate": 100.0,
+    "correct_output_withholding_rate": 21.78,
+    "verification_coverage": 76.7,
+    "correct_verified_yield": 76.7,
+    "correct_verified_yield_ceiling": 95.15,
+    "populated_field_accuracy": 97.96,
+    "abstention_accuracy": 100.0,
+    "populated_verification_coverage": 80.61,
+    "populated_correct_verified_yield": 80.61
+  },
+  "known_gap": "Evidence presence and Evidence support (BUILD_BRIEF_v2.md section 3) are not reported as separate rates here. check_layer, the field that would distinguish them, is only set by _with_state/_verified in policy.py and one line in core_pipeline.py; most non-verified records are built on other paths that leave it at its unset default of None, which is indistinguishable from \"passed\". Only Value (exact match) and Verified (state == verified) are reported per-bucket below; misses_by_kind uses state/stage/evidence_support instead, which are populated on every path."
+}

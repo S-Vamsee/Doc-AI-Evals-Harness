@@ -3,10 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
-import re
 import subprocess
 import sys
 import tempfile
@@ -39,19 +39,44 @@ def child_environment(mode: str, source: dict[str, str] | None = None) -> dict[s
 
 
 def frozen_heldback(root: Path = ROOT) -> dict:
-    path = root / "data" / "heldback" / "freeze.json"
+    """Validate the real Day 8 freeze (data/held_back/FREEZE_MANIFEST.json).
+
+    Every PDF and ground-truth fingerprint is recomputed from the file on disk and
+    checked against the manifest's recorded hash -- a stale or edited file fails this
+    even if the manifest itself looks fine. Nothing here regenerates the dataset,
+    edits an answer key, or creates a substitute freeze file.
+    """
+    path = root / "data" / "held_back" / "FREEZE_MANIFEST.json"
     if not path.is_file():
         raise RuntimeError("The held-back set is not frozen; live-heldback is disabled")
-    record = json.loads(path.read_text(encoding="utf-8"))
-    if record.get("frozen") is not True or not record.get("input_sha256"):
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    documents = manifest.get("documents")
+    if not isinstance(documents, list) or not documents:
         raise RuntimeError("The held-back set has no valid frozen fingerprint")
+    held_back_root = path.parent
+    fingerprints = set()
+    for entry in documents:
+        if not all(key in entry for key in ("pdf", "pdf_sha256", "ground_truth",
+                                            "ground_truth_sha256")):
+            raise RuntimeError("The held-back set has no valid frozen fingerprint")
+        pdf_path = held_back_root / entry["pdf"]
+        gt_path = held_back_root / entry["ground_truth"].lstrip("./")
+        if not pdf_path.is_file() or not gt_path.is_file():
+            raise RuntimeError(f"Frozen file missing on disk: {entry['pdf']}")
+        if (hashlib.sha256(pdf_path.read_bytes()).hexdigest() != entry["pdf_sha256"]
+                or hashlib.sha256(gt_path.read_bytes()).hexdigest()
+                != entry["ground_truth_sha256"]):
+            raise RuntimeError(
+                f"Frozen fingerprint mismatch for {entry['pdf']}; the held-back set "
+                "may have changed since it was frozen")
+        fingerprints.add(entry["pdf_sha256"])
+        fingerprints.add(entry["ground_truth_sha256"])
     registry = root / "data" / "tryout_registry.json"
     if registry.is_file():
         tried = set(json.loads(registry.read_text(encoding="utf-8")).get("documents", {}))
-        frozen = set(re.findall(r"\b[0-9a-f]{64}\b", json.dumps(record)))
-        if tried & frozen:
+        if tried & fingerprints:
             raise RuntimeError("The held-back set contains a document that was already tried")
-    return record
+    return manifest
 
 
 def _run(command: list[str], env: dict[str, str]) -> int:

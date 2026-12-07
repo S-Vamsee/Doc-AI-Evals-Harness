@@ -1,0 +1,242 @@
+{
+  "run_id": "20261207T044904188175Z",
+  "code_version": "651bbf02c55ff20781c5f3013553b2ad0468c55ecfaa83bc2a8b114008058745",
+  "key_version_covered": {
+    "w9_att_dw_holdings": "33d532420775dd404b57b3276986d72805864d062fbac909b8854434693330ad",
+    "w9_att_world_personnel": "622732d92e1095b96171c8d7a81f3c7d39c90dbef8065215acfc91435172c115",
+    "vcu_health_itemized_bill": "d00a9978e6b6ae2bca122652efc9439b26b2c7309584aee03583e17ecf6b719b",
+    "certificate_of_insurance_princeton": "d10b28b41f2528c1c98e1b3604e4108b10cd0719caae03daf92045696ebb6d45",
+    "pdf_solutions_10k": "8c39534bea7c2cc63d3f29f60188189b8341106753da3b435fbb307e6f63955f",
+    "lta_bill_of_lading": "c59fcacbfa0850cd14527258eea17ae50a1247930613d4663da2455024dd06f6",
+    "maryland_property_assessment": "4bcd5e21b2e661c3a81b02681b5874bc76545d17749e9955ad18f5fba71fda5c"
+  },
+  "run_complete": false,
+  "documents": 7,
+  "documents_total": 7,
+  "pages": 6,
+  "fields_scored_total": 32,
+  "expected_fields_total": 44,
+  "run_failures": [
+    {
+      "doc_id": "vcu_health_itemized_bill",
+      "stage": "input_or_ocr",
+      "reason": "FileNotFoundError: Saved scan reading is missing for vcu_health_itemized_bill"
+    },
+    {
+      "doc_id": "certificate_of_insurance_princeton",
+      "page": 1,
+      "failure": {
+        "stage": "extraction",
+        "call": "open",
+        "attempt": 1,
+        "reason": "ValueError: Open response hit its output limit; raw JSON was saved",
+        "retries": []
+      }
+    },
+    {
+      "doc_id": "lta_bill_of_lading",
+      "stage": "input_or_ocr",
+      "reason": "FileNotFoundError: Saved scan reading is missing for lta_bill_of_lading"
+    },
+    {
+      "doc_id": "maryland_property_assessment",
+      "page": 1,
+      "failure": {
+        "stage": "extraction",
+        "call": "open",
+        "attempt": 1,
+        "reason": "ValueError: Open response hit its output limit; raw JSON was saved",
+        "retries": []
+      }
+    }
+  ],
+  "by_document_and_field_type": [
+    {
+      "document_type": "SEC filing excerpt",
+      "field_type": "free_text",
+      "fields_scored": 2,
+      "value_accuracy": 50.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "SEC filing excerpt",
+      "field_type": "identifier",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "SEC filing excerpt",
+      "field_type": "money",
+      "fields_scored": 3,
+      "value_accuracy": 0.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "certificate of insurance",
+      "field_type": "date",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "certificate of insurance",
+      "field_type": "free_text",
+      "fields_scored": 2,
+      "value_accuracy": 0.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "certificate of insurance",
+      "field_type": "identifier",
+      "fields_scored": 2,
+      "value_accuracy": 50.0,
+      "verified_rate": 50.0
+    },
+    {
+      "document_type": "certificate of insurance",
+      "field_type": "money",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 100.0
+    },
+    {
+      "document_type": "certificate of insurance",
+      "field_type": "name",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "property assessment notice",
+      "field_type": "date",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "property assessment notice",
+      "field_type": "free_text",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "property assessment notice",
+      "field_type": "identifier",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "property assessment notice",
+      "field_type": "money",
+      "fields_scored": 5,
+      "value_accuracy": 60.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "property assessment notice",
+      "field_type": "name",
+      "fields_scored": 1,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "tax form",
+      "field_type": "free_text",
+      "fields_scored": 4,
+      "value_accuracy": 50.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "tax form",
+      "field_type": "identifier",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    },
+    {
+      "document_type": "tax form",
+      "field_type": "name",
+      "fields_scored": 2,
+      "value_accuracy": 100.0,
+      "verified_rate": 0.0
+    }
+  ],
+  "misses_by_kind": {
+    "uncertain:evidence_check:role_not_printed": 49,
+    "uncertain:evidence_check:unsupported": 122
+  },
+  "cost": {
+    "total_cost_usd_estimate": 0.02750295,
+    "cost_per_verified_fact_including_open_usd": 0.00105781,
+    "cost_per_keyed_verified_field_usd": 0.00916765,
+    "cost_per_correct_keyed_verified_field_usd": 0.00916765,
+    "denominators": {
+      "verified_facts_including_open": 26,
+      "keyed_verified_fields": 3,
+      "correct_keyed_verified_fields": 3
+    },
+    "label": "hosted token-rate reference estimate, not confirmed billed cost",
+    "pages_with_an_incomplete_call": 2,
+    "incomplete_call_disclosure": "A call with call_status.complete == False contributes no usage data and so no cost to this estimate for that call -- it is excluded, not free. 2 of 6 pages here had at least one incomplete call."
+  },
+  "latency": {
+    "count": 6,
+    "typical_seconds": 14.725,
+    "worst_seconds": 22.662,
+    "range_seconds": [
+      6.528,
+      22.662
+    ]
+  },
+  "confusion_matrix": {
+    "total_keyed_fields": 32,
+    "populated_keyed_fields": 28,
+    "null_expected_keyed_fields": 4,
+    "cells": {
+      "correct_and_verified": 3,
+      "correct_and_not_verified": 13,
+      "incorrect_and_verified": 0,
+      "incorrect_and_not_verified": 10,
+      "omitted": 0,
+      "ambiguous": 6
+    },
+    "excluded_from_main_cells": {
+      "omitted": 0,
+      "ambiguous": 6,
+      "reason": "omitted = no matching record at all (field never extracted); ambiguous = more than one record claimed this field name, so no single value can be judged correct or wrong without guessing which one the model meant. The 4 rates derived only from the main cells (verified_precision, verified_error_rate, false_acceptance_rate, error_interception_rate) are therefore conditional on classifiable extraction outputs only -- they do not represent omitted or ambiguous fields, which are real extraction failures counted in excluded_from_main_cells, not folded into these rates' denominators and not implied to be covered by them."
+    },
+    "reconciles_with_keyed_denominator": true,
+    "open_facts_unscored": 165,
+    "metric_denominators": {
+      "raw_accuracy": "(correct_and_verified + correct_and_not_verified) / total_keyed_fields -- includes omitted and ambiguous fields as failures; this is the only one of the 8 rates computed over every keyed field, not just the classifiable ones.",
+      "verified_precision": "correct_and_verified / (correct_and_verified + incorrect_and_verified) -- of fields this run actually verified; conditional on verified+classifiable fields existing, null if none were verified.",
+      "verified_error_rate": "incorrect_and_verified / (correct_and_verified + incorrect_and_verified) -- same denominator as verified_precision.",
+      "false_acceptance_rate": "incorrect_and_verified / (incorrect_and_verified + incorrect_and_not_verified) -- of classifiable incorrect fields only; null if there were none.",
+      "error_interception_rate": "incorrect_and_not_verified / (incorrect_and_verified + incorrect_and_not_verified) -- same denominator as false_acceptance_rate.",
+      "correct_output_withholding_rate": "correct_and_not_verified / (correct_and_verified + correct_and_not_verified) -- of classifiable correct fields only.",
+      "verification_coverage": "(correct_and_verified + incorrect_and_verified) / total_keyed_fields.",
+      "correct_verified_yield": "correct_and_verified / total_keyed_fields -- see correct_verified_yield_ceiling; a null-expected field can never contribute to the numerator.",
+      "populated_field_accuracy": "raw-exact-pass populated fields / populated_keyed_fields -- extraction correctness only, not verification; null if there are none.",
+      "abstention_accuracy": "raw-exact-pass null-expected fields / null_expected_keyed_fields -- correctly-withheld nulls only; null if there are none.",
+      "populated_verification_coverage": "(correct_and_verified + incorrect_and_verified), populated fields only / populated_keyed_fields -- same cells as verification_coverage, with null-expected fields removed from the denominator, not just absent from the numerator.",
+      "populated_correct_verified_yield": "correct_and_verified, populated fields only / populated_keyed_fields -- what this run actually reached against the correct_verified_yield_ceiling."
+    },
+    "raw_accuracy": 50.0,
+    "verified_precision": 100.0,
+    "verified_error_rate": 0.0,
+    "false_acceptance_rate": 0.0,
+    "error_interception_rate": 100.0,
+    "correct_output_withholding_rate": 81.25,
+    "verification_coverage": 9.38,
+    "correct_verified_yield": 9.38,
+    "correct_verified_yield_ceiling": 87.5,
+    "populated_field_accuracy": 71.43,
+    "abstention_accuracy": 25.0,
+    "populated_verification_coverage": 10.71,
+    "populated_correct_verified_yield": 10.71
+  },
+  "known_gap": "Evidence presence and Evidence support (BUILD_BRIEF_v2.md section 3) are not reported as separate rates here. check_layer, the field that would distinguish them, is only set by _with_state/_verified in policy.py and one line in core_pipeline.py; most non-verified records are built on other paths that leave it at its unset default of None, which is indistinguishable from \"passed\". Only Value (exact match) and Verified (state == verified) are reported per-bucket below; misses_by_kind uses state/stage/evidence_support instead, which are populated on every path."
+}

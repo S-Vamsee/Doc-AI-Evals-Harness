@@ -190,13 +190,21 @@ def test_registry_keeps_fingerprints_only_and_counts_each_try(tmp_path):
 
 
 def test_a_tried_document_cannot_enter_the_held_back_set(tmp_path):
-    sha256 = "a" * 64
-    (tmp_path / "data" / "heldback").mkdir(parents=True)
-    (tmp_path / "data" / "heldback" / "freeze.json").write_text(
-        json.dumps({"frozen": True, "input_sha256": sha256}), encoding="utf-8")
-    assert frozen_heldback(tmp_path)["frozen"] is True
+    held_back = tmp_path / "data" / "held_back"
+    (held_back / "ground_truth").mkdir(parents=True)
+    pdf_bytes = b"%PDF-1.4 fixture bytes for the held-back guard test"
+    gt_bytes = json.dumps({"doc_id": "fixture", "fields": []}).encode("utf-8")
+    (held_back / "doc.pdf").write_bytes(pdf_bytes)
+    (held_back / "ground_truth" / "doc.json").write_bytes(gt_bytes)
+    pdf_sha256 = hashlib.sha256(pdf_bytes).hexdigest()
+    gt_sha256 = hashlib.sha256(gt_bytes).hexdigest()
+    (held_back / "FREEZE_MANIFEST.json").write_text(json.dumps({"documents": [
+        {"pdf": "doc.pdf", "pdf_sha256": pdf_sha256,
+         "ground_truth": "./ground_truth/doc.json", "ground_truth_sha256": gt_sha256}]}),
+        encoding="utf-8")
+    assert frozen_heldback(tmp_path)["documents"][0]["pdf"] == "doc.pdf"
     (tmp_path / "data" / "tryout_registry.json").write_text(
-        json.dumps({"documents": {sha256: {"tries": 1}}}), encoding="utf-8")
+        json.dumps({"documents": {pdf_sha256: {"tries": 1}}}), encoding="utf-8")
     with pytest.raises(RuntimeError, match="already tried"):
         frozen_heldback(tmp_path)
 

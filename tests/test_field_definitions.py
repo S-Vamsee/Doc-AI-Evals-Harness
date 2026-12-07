@@ -14,14 +14,18 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_approved_file_covers_every_human_key_once():
+    """Covers both datasets' ground truth now that the held-back set's 44 fields
+    (7 documents) were merged into the same approved file on 2026-12-06 -- see
+    Claude/plan/PROPOSED_HELDBACK_FIELD_DEFINITIONS.md for that review record."""
     definitions = load_field_definitions()
     assert len(definitions["shared_rules"]) == 5
     expected = {}
-    for path in (ROOT / "data" / "ground_truth").glob("*.json"):
-        truth = json.loads(path.read_text(encoding="utf-8"))
-        expected[truth["doc_id"]] = {field["field"] for field in truth["fields"]}
+    for truth_dir in (ROOT / "data" / "ground_truth", ROOT / "data" / "held_back" / "ground_truth"):
+        for path in truth_dir.glob("*.json"):
+            truth = json.loads(path.read_text(encoding="utf-8"))
+            expected[truth["doc_id"]] = {field["field"] for field in truth["fields"]}
     assert {doc: set(fields) for doc, fields in definitions["documents"].items()} == expected
-    assert sum(len(fields) for fields in definitions["documents"].values()) == 103
+    assert sum(len(fields) for fields in definitions["documents"].values()) == 103 + 44
 
 
 def test_invoice_002_due_date_definition_states_field_boundary_only():

@@ -1279,6 +1279,10 @@ def score_records(records: list[FactRecord | dict], answer_key: dict | None,
     judge_passed = 0
     missing = []
     details = []
+    populated_total = populated_correct = 0
+    null_total = null_correct = 0
+    false_abstentions = 0  # populated field, model returned nothing
+    false_fills = 0        # null field, model returned something
     for name, reference in answer_key.items():
         if not isinstance(reference, dict) or "value" not in reference or "type" not in reference:
             raise ValueError(f"Malformed answer key for {name}")
@@ -1295,10 +1299,21 @@ def score_records(records: list[FactRecord | dict], answer_key: dict | None,
         judged = bool(judge_results.get(name)) if judge_results and len(matches) == 1 else False
         exact_passed += exact
         judge_passed += judged
+        extracted_value = matches[0].value if len(matches) == 1 else None
+        if reference["value"] is None:
+            null_total += 1
+            null_correct += exact
+            if extracted_value is not None:
+                false_fills += 1
+        else:
+            populated_total += 1
+            populated_correct += exact
+            if extracted_value is None:
+                false_abstentions += 1
         details.append({"field": name, "exact": "pass" if exact else "fail",
                         "judge": ("pass" if judged else "fail") if judge_results and judge_ready
                         else "unscored",
-                        "extracted": matches[0].value if len(matches) == 1 else None,
+                        "extracted": extracted_value,
                         "expected": reference["value"]})
     scored = len(answer_key)
     return {"scored": scored, "exact_passed": exact_passed,
@@ -1308,7 +1323,17 @@ def score_records(records: list[FactRecord | dict], answer_key: dict | None,
             if scored and judge_results and judge_ready else None,
             "false_accept_rate": judge_calibration["false_accept_rate"] if judge_ready else None,
             "false_reject_rate": judge_calibration["false_reject_rate"] if judge_ready else None,
-            "missing_fields": missing, "label": "human-key fields only", "fields": details}
+            "missing_fields": missing, "label": "human-key fields only", "fields": details,
+            # Split out so a model cannot buy a higher headline number by abstaining more:
+            # see populated-field vs abstention accuracy separately, per D36/Day 8 review.
+            "populated_fields": populated_total,
+            "populated_field_accuracy": round(populated_correct / populated_total * 100, 2)
+            if populated_total else None,
+            "null_fields": null_total,
+            "abstention_accuracy": round(null_correct / null_total * 100, 2) if null_total else None,
+            "false_abstention_rate": round(false_abstentions / populated_total * 100, 2)
+            if populated_total else None,
+            "false_fill_rate": round(false_fills / null_total * 100, 2) if null_total else None}
 
 
 def calibrate_judge(pairs: list[dict], *, extractor_model: str,

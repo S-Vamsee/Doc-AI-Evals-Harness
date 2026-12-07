@@ -1,6 +1,6 @@
 # Approved keyed-field definitions
 
-Owner approved this version on 2026-11-16. This is the single source for the shared extraction rules and keyed-field definitions.
+Owner approved this version on 2026-11-16; the 7 held-back-set documents below (44 fields) were added and owner-approved on 2026-12-06, subject to the two corrections recorded inline. This is the single source for the shared extraction rules and keyed-field definitions.
 
 ## Shared rules for every field
 
@@ -172,3 +172,79 @@ Owner approved this version on 2026-11-16. This is the single source for the sha
 - `social_security_wages` — The amount in the Social Security wages box; excludes other wage and tax boxes.
 - `wages` — The amount in the general wages box; excludes Social Security and Medicare wage boxes.
 - `federal_income_tax_withheld` — The amount in the federal income-tax-withheld box; excludes other withholding boxes.
+
+## Held-back set (owner-approved 2026-12-06)
+
+These 7 documents' 44 fields were drafted from each field's identifier, stated
+type, and general domain knowledge of the document kind -- never from the
+held-back ground truth's own values -- then reviewed and approved by the owner,
+including two semantic corrections to the two W-9 documents' `ein` and
+`entity_name` definitions. See
+`Claude/plan/PROPOSED_HELDBACK_FIELD_DEFINITIONS.md` for the full review record
+(reuse classification, the three ambiguity resolutions, and the fiscal-year/
+currency/unit-normalization check).
+
+## `certificate_of_insurance_princeton`
+
+- `certificate_holder_name` — The party to whom the certificate is issued, as printed in the certificate holder block.
+- `insured_name` — The name of the insured party, as printed in the policy information section.
+- `producer_name` — The name of the insurance producer or broker who issued the certificate.
+- `policy_number_general_liability` — The policy number for the certificate's general liability coverage line.
+- `certificate_number` — The certificate's own identifying number; excludes any policy number.
+- `certificate_date` — The date the certificate itself was issued.
+- `general_aggregate_limit` — The stated general aggregate limit for general liability coverage.
+- `each_occurrence_limit` — The stated each-occurrence limit for general liability coverage.
+
+## `lta_bill_of_lading`
+
+- `shipper_name` — The shipper named on the bill of lading.
+- `consignee_name` — The consignee named on the bill of lading.
+- `bill_of_lading_number` — The bill of lading's own reference number.
+- `port_of_loading` — The port where the shipment was loaded aboard the vessel.
+- `port_of_discharge` — The designated port where cargo is unloaded from the carrying vessel, distinguished from the final place of delivery.
+- `shipment_date` — The date the shipment was placed on board the vessel (the "shipped on board" date), as distinct from the bill of lading's place/date of issue.
+
+## `maryland_property_assessment`
+
+- `owner_name` — The property owner named on the assessment notice.
+- `property_address` — The address of the assessed property.
+- `notice_number` — The assessment notice's own identifying number.
+- `notice_date` — The date the notice was issued.
+- `prior_market_value` — The property's market value before this reassessment.
+- `current_market_value` — The property's new total market value as assessed.
+- `current_land_value` — The land component of the current market value.
+- `current_improvements_value` — The improvements component of the current market value.
+- `market_value_change` — The stated change in market value between the prior and current assessment.
+- `parcel_number` — The property parcel identifier assigned by the relevant authority, distinguished from account numbers and addresses.
+
+## `pdf_solutions_10k`
+
+- `state_of_incorporation` — The state or jurisdiction under which the filer is incorporated, as stated on the filing's cover page.
+- `ein` — The filer's Employer Identification Number, as stated on the filing's cover page.
+- `address` — The filer's principal executive offices address, as stated on the filing's cover page.
+- `revenue_2024` — Total revenue for fiscal year 2024 as reported in the filing; excludes revenue for other fiscal years.
+- `revenue_2023` — Total revenue for fiscal year 2023 as reported in the filing; excludes revenue for other fiscal years.
+- `gross_profit_2024` — Gross profit for fiscal year 2024 as reported in the filing; excludes revenue and net income.
+
+## `vcu_health_itemized_bill`
+
+- `total_charges` — The total amount charged for the services billed.
+- `insurance_payments_and_adjustments` — The total of insurance payments and adjustments applied to the charges.
+- `patient_payments_and_adjustments` — The total of patient payments and adjustments applied to the charges.
+- `total_balance` — The remaining balance after insurance and patient payments and adjustments.
+- `facility_name` — The name of the billing facility or provider.
+- `first_service_date` — The date of the first service listed on the bill.
+
+## `w9_att_dw_holdings`
+
+- `entity_name` — The taxpayer's legal name in the primary name field of Form W-9.
+- `ein` — The Employer Identification Number stated on Form W-9.
+- `address` — The entity's address as stated on the form.
+- `federal_tax_classification` — The federal tax classification checked or stated on the form (e.g. individual, corporation, partnership, LLC).
+
+## `w9_att_world_personnel`
+
+- `entity_name` — The taxpayer's legal name in the primary name field of Form W-9.
+- `ein` — The Employer Identification Number stated on Form W-9.
+- `address` — The entity's address as stated on the form.
+- `federal_tax_classification` — The federal tax classification checked or stated on the form (e.g. individual, corporation, partnership, LLC).

@@ -1,4 +1,11 @@
-"""Judge-free development measurement across all 20 public documents."""
+"""Judge-free measurement across a dataset of answer-keyed documents.
+
+run_development() (the 20 public development PDFs) and run_heldback() (the 7 frozen
+held-back documents) both delegate to _run_dataset(): identical extraction, OCR,
+verification, scoring, cost accounting and measurement logic. Only dataset paths,
+output namespace, environment-specific safety controls (the freeze gate) and the
+spend cap differ, passed in as parameters -- no duplicated pipeline logic.
+"""
 
 from __future__ import annotations
 
@@ -11,8 +18,8 @@ from datetime import datetime, timezone
 import pymupdf
 
 from src.model_config import public_model_label
-from src.core_pipeline import (KEYED_PROMPT, PUBLIC_MODEL_LABEL, SYSTEM_PROMPT,
-                               _code_version, run_text_page)
+from src.core_pipeline import (KEYED_PROMPT, LOCAL_TRYOUT_SOURCE, PUBLIC_MODEL_LABEL,
+                               SYSTEM_PROMPT, _code_version, run_text_page)
 from src.field_definitions import DEFINITIONS_PATH
 from src.vision import vision_cache_signature
 
@@ -39,35 +46,35 @@ def load_cached_scan(path: Path, baseline_dir: Path) -> dict:
     return {"pages": saved["pages"], "cache_signature": signature, "cache_hit": True}
 
 
-def run_development(*, root: Path = ROOT, output_root: Path | None = None,
-                    model_request=None, scan_loader=load_cached_scan,
-                    max_cost_usd: float = 1.0,
-                    text_only: bool = False) -> Path:
-    """Run every answer-key page; a one-reader scan stays uncertain."""
+def _run_dataset(*, root: Path, environment: str, selection: str,
+                 pdfs: list[Path], truth_dir: Path,
+                 doc_metadata: dict[str, dict] | None, require_public_source: bool,
+                 max_truth_fields: int | None,
+                 output_root: Path, model_request, scan_loader,
+                 ocr_baseline_dir: Path, max_cost_usd: float,
+                 report_title: str,
+                 document_types: dict[str, str] | None = None) -> Path:
+    """Shared runner. doc_metadata is the sources.json-style lookup (type/source_url
+    per doc_id); None means there is no such lookup (the held-back set), so
+    source_url is taken from the ground-truth file itself, or (if that is also
+    absent, for a private document) the project's own existing local-tryout
+    sentinel keyed by the file's real SHA-256, exactly as tryout.py already uses it
+    for private, no-public-URL documents.
+
+    document_types is a separate, reporting-only doc_id -> human-readable type
+    lookup (held_back/document_types.json for the held-back set); it is never used
+    when doc_metadata is given (dev's sources.json already carries type). Like
+    document_type generally, it only reaches the per-page report and the aggregate
+    measurement report -- never the model prompt."""
     root = Path(root)
-    if output_root is None:
-        output_root = Path(os.getenv("HARNESS_RESULTS_DIR",
-                                         str(root / "results" / "environments" / "live-dev")))
-    output_root = Path(output_root)
     run_id = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%S%fZ")
-    work = output_root / "development_runs" / run_id
+    work = output_root / f"{environment.replace('-', '_')}_runs" / run_id
     work.mkdir(parents=True, exist_ok=False)
-    sources = {entry["doc_id"]: entry for entry in json.loads(
-        (root / "data" / "sources.json").read_text(encoding="utf-8"))}
-    pdfs = sorted((root / "data" / "pdfs").glob("*.pdf"))
-    if text_only:
-        selected = []
-        for path in pdfs:
-            key_path = root / "data" / "ground_truth" / f"{path.stem}.json"
-            fields = json.loads(key_path.read_text(encoding="utf-8"))["fields"]
-            keyed_pages = sorted({field["page"] for field in fields})
-            with pymupdf.open(path) as pdf:
-                if all(len(pdf[number - 1].get_text(sort=True).strip()) >= 40
-                       for number in keyed_pages):
-                    selected.append(path)
-        pdfs = selected
-    manifest = {"environment": "live-dev", "run_id": run_id,
-                "selection": "text_only" if text_only else "all_public_documents",
+    expected_fields_total = 0
+    for path in pdfs:
+        key_path = truth_dir / f"{path.stem}.json"
+        expected_fields_total += len(json.loads(key_path.read_text(encoding="utf-8"))["fields"])
+    manifest = {"environment": environment, "run_id": run_id, "selection": selection,
                 "model_label": public_model_label(),
                 "prompt_sha256": hashlib.sha256(
                     (KEYED_PROMPT + "\n" + SYSTEM_PROMPT + "\n").encode("utf-8") +
@@ -82,18 +89,28 @@ def run_development(*, root: Path = ROOT, output_root: Path | None = None,
 
     for pdf_path in pdfs:
         doc_id = pdf_path.stem
-        key_path = root / "data" / "ground_truth" / f"{doc_id}.json"
+        key_path = truth_dir / f"{doc_id}.json"
         try:
             with pymupdf.open(pdf_path) as pdf:
                 page_count = len(pdf)
-            truth = load_truth(key_path, doc_id, page_count)
-            source = sources[doc_id]
-            if truth["source_url"] != source["source_url"] or not truth[
-                    "source_url"].startswith("https://"):
-                raise ValueError("Answer key and public source URL disagree")
+            truth = load_truth(key_path, doc_id, page_count,
+                               require_source_url=require_public_source,
+                               max_fields=max_truth_fields)
+            document_type = (document_types or {}).get(doc_id, "document")
+            source_url = truth.get("source_url")
+            if doc_metadata is not None:
+                source = doc_metadata[doc_id]
+                document_type = source.get("type", "document")
+                if require_public_source:
+                    if truth["source_url"] != source["source_url"] or not truth[
+                            "source_url"].startswith("https://"):
+                        raise ValueError("Answer key and public source URL disagree")
+                source_url = truth["source_url"]
+            if not source_url:
+                source_url = f"{LOCAL_TRYOUT_SOURCE}{_sha(pdf_path)[:12]}"
             pages_to_run = sorted({field["page"] for field in truth["fields"]})
             manifest["documents"].append({
-                "doc_id": doc_id, "source_url": truth["source_url"],
+                "doc_id": doc_id, "source_url": source_url,
                 "pdf_sha256": _sha(pdf_path), "answer_key_sha256": _sha(key_path),
                 "keyed_pages": pages_to_run,
             })
@@ -105,7 +122,7 @@ def run_development(*, root: Path = ROOT, output_root: Path | None = None,
                 signature = None
                 if not has_text:
                     if cached is None:
-                        cached = scan_loader(pdf_path, root / "results" / "ocr")
+                        cached = scan_loader(pdf_path, ocr_baseline_dir)
                         cache_copy = output_root / "ocr" / f"{doc_id}.json"
                         cache_copy.parent.mkdir(parents=True, exist_ok=True)
                         _write(cache_copy, cached)
@@ -115,8 +132,8 @@ def run_development(*, root: Path = ROOT, output_root: Path | None = None,
                                          if name not in {"field", "page"}}
                        for field in truth["fields"] if field["page"] == page_number}
                 page_work = run_text_page(
-                    doc_id, pdf_path, page_number, truth["source_url"],
-                    answer_key=key, document_type=source["type"],
+                    doc_id, pdf_path, page_number, source_url,
+                    answer_key=key, document_type=document_type,
                     output_root=work / "pages", model_request=model_request,
                     page_text_override=override, ocr_cache_signature=signature,
                 )
@@ -169,14 +186,23 @@ def run_development(*, root: Path = ROOT, output_root: Path | None = None,
                              "reason": f"{type(exc).__name__}: {exc}"})
             print(f"{doc_id}: incomplete at input_or_ocr", flush=True)
     summary = {"complete": not failures and len(manifest["documents"]) == len(pdfs),
-               "documents": len(manifest["documents"]), "pages": len(rows),
+               "documents": len(manifest["documents"]), "documents_total": len(pdfs),
+               "pages": len(rows),
+               "fields_scored_total": sum((row["scored_fields"] or 0) for row in rows),
+               "expected_fields_total": expected_fields_total,
                "judge_calls": 0, "page_results": rows, "failures": failures,
                "reference_cost_usd_estimate": round(total_cost, 8)}
     _write(work / "manifest.json", manifest)
     _write(work / "summary.json", summary)
-    lines = ["# Development run", "", f"Run: {run_id}; environment: live-dev; "
+    lines = [f"# {report_title}", ""]
+    if not summary["complete"]:
+        lines.append("## INCOMPLETE RUN -- do not present this as a full benchmark")
+        lines.append("")
+    lines += [f"Run: {run_id}; environment: {environment}; "
              f"model label: {public_model_label()}; judge calls: 0.",
-             f"Documents attempted: {summary['documents']} of {len(pdfs)}; "
+             f"Documents attempted: {summary['documents']} of {summary['documents_total']}; "
+             f"keyed fields scored: {summary['fields_scored_total']} of "
+             f"{summary['expected_fields_total']} expected; "
              f"keyed pages: {summary['pages']}; complete: {summary['complete']}.",
              f"Hosted token-rate reference estimate: ${total_cost:.6f}; billed cost unverified.",
              "", "| Document | Page | Source | Keyed call | Open call | Open facts (experimental) | Open overlaps | Facts | Verified | Uncertain | Failed | Exact |",
@@ -197,6 +223,74 @@ def run_development(*, root: Path = ROOT, output_root: Path | None = None,
         lines.extend(f"- {json.dumps(item, ensure_ascii=False)}" for item in failures)
     (work / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     return work
+
+
+def run_development(*, root: Path = ROOT, output_root: Path | None = None,
+                    model_request=None, scan_loader=load_cached_scan,
+                    max_cost_usd: float = 1.0,
+                    text_only: bool = False) -> Path:
+    """Run every answer-key page of the 20 public development PDFs; a one-reader
+    scan stays uncertain. Unchanged signature and behavior from before the
+    held-back path existed."""
+    root = Path(root)
+    if output_root is None:
+        output_root = Path(os.getenv("HARNESS_RESULTS_DIR",
+                                         str(root / "results" / "environments" / "live-dev")))
+    output_root = Path(output_root)
+    sources = {entry["doc_id"]: entry for entry in json.loads(
+        (root / "data" / "sources.json").read_text(encoding="utf-8"))}
+    pdfs = sorted((root / "data" / "pdfs").glob("*.pdf"))
+    truth_dir = root / "data" / "ground_truth"
+    if text_only:
+        selected = []
+        for path in pdfs:
+            key_path = truth_dir / f"{path.stem}.json"
+            fields = json.loads(key_path.read_text(encoding="utf-8"))["fields"]
+            keyed_pages = sorted({field["page"] for field in fields})
+            with pymupdf.open(path) as pdf:
+                if all(len(pdf[number - 1].get_text(sort=True).strip()) >= 40
+                       for number in keyed_pages):
+                    selected.append(path)
+        pdfs = selected
+    return _run_dataset(
+        root=root, environment="live-dev",
+        selection="text_only" if text_only else "all_public_documents",
+        pdfs=pdfs, truth_dir=truth_dir, doc_metadata=sources,
+        require_public_source=True, max_truth_fields=8,
+        output_root=output_root, model_request=model_request, scan_loader=scan_loader,
+        ocr_baseline_dir=root / "results" / "ocr", max_cost_usd=max_cost_usd,
+        report_title="Development run")
+
+
+def run_heldback(*, root: Path = ROOT, output_root: Path | None = None,
+                 model_request=None, scan_loader=load_cached_scan,
+                 max_cost_usd: float = 0.25) -> Path:
+    """Run every keyed page of the 7 frozen held-back documents, after validating
+    the freeze at this exact call -- not only at the scripts/environments.py CLI
+    boundary, so a direct call bypassing that CLI is still gated. Builds its page
+    list strictly from FREEZE_MANIFEST.json's own document list, never a folder
+    glob, so a stray file dropped into data/held_back/ cannot be picked up."""
+    from scripts.environments import frozen_heldback
+
+    root = Path(root)
+    manifest_record = frozen_heldback(root)
+    held_back_root = root / "data" / "held_back"
+    pdfs = [held_back_root / entry["pdf"] for entry in manifest_record["documents"]]
+    if output_root is None:
+        output_root = Path(os.getenv("HARNESS_RESULTS_DIR",
+                                         str(root / "results" / "environments" / "live-heldback")))
+    output_root = Path(output_root)
+    types_path = held_back_root / "document_types.json"
+    document_types = ({entry["doc_id"]: entry["type"]
+                       for entry in json.loads(types_path.read_text(encoding="utf-8"))}
+                      if types_path.is_file() else None)
+    return _run_dataset(
+        root=root, environment="live-heldback", selection="frozen_held_back_set",
+        pdfs=pdfs, truth_dir=held_back_root / "ground_truth", doc_metadata=None,
+        require_public_source=False, max_truth_fields=None,
+        output_root=output_root, model_request=model_request, scan_loader=scan_loader,
+        ocr_baseline_dir=root / "results" / "ocr", max_cost_usd=max_cost_usd,
+        report_title="Held-back run", document_types=document_types)
 
 
 def compare_development_runs(old: Path, new: Path) -> dict:
@@ -258,4 +352,3 @@ def compare_development_runs(old: Path, new: Path) -> dict:
     return {"identical_inputs": True, "old_run": old.name, "new_run": new.name,
             "keyed_fields": len(before), **counts, "changes": changes,
             "old_counts": totals(old_summary), "new_counts": totals(new_summary)}
-

@@ -36,23 +36,34 @@ GOLDEN_IDS = ("filing_001", "form_001", "invoice_001", "statement_001", "w2_001"
 GOLDEN_CANDIDATES = ROOT / "data" / "golden_candidates.json"
 
 
-def load_truth(path: Path, doc_id: str, page_count: int) -> dict:
+def load_truth(path: Path, doc_id: str, page_count: int,
+               require_source_url: bool = True, max_fields: int | None = 8) -> dict:
+    """require_source_url=False is for private documents with no public URL (the
+    held-back set's W-9s, a redacted hospital bill, the adversarial insurance
+    certificate) -- doc_id must still match. max_fields=None lifts the 8-field cap
+    for the held-back set, which has one 10-field document (the Maryland notice,
+    frozen with expected_field_count: 10 in FREEZE_MANIFEST.json) -- an owner
+    decision already on record, not a new one made here. Both defaults preserve the
+    existing development-set behavior exactly for every existing caller."""
     truth = json.loads(path.read_text(encoding="utf-8"))
-    if truth.get("doc_id") != doc_id or not truth.get("source_url"):
+    if truth.get("doc_id") != doc_id or (require_source_url and not truth.get("source_url")):
         raise ValueError("doc_id or source_url is missing/mismatched")
     document_date_order = truth.get("date_order")
     if document_date_order is not None and document_date_order not in {"DMY", "MDY"}:
         raise ValueError("Document date_order must be DMY or MDY")
     fields = truth.get("fields")
-    if not isinstance(fields, list) or not 4 <= len(fields) <= 8:
-        raise ValueError("Ground truth needs 4–8 manually verified fields")
+    if (not isinstance(fields, list) or len(fields) < 4
+            or (max_fields is not None and len(fields) > max_fields)):
+        raise ValueError("Ground truth needs 4 or more manually verified fields"
+                         f"{f', up to {max_fields}' if max_fields is not None else ''}")
     names = []
     for item in fields:
         if item.get("type") == "date" and document_date_order and "date_order" not in item:
             item["date_order"] = document_date_order
         required = {"field", "value", "page", "type"}
         allowed = required | {"prefix_matters", "date_order", "proposed_currency",
-                              "printed_marker", "currency_basis", "marker_scope", "unit_scale"}
+                              "printed_marker", "currency_basis", "marker_scope",
+                              "unit_scale", "note"}
         if not isinstance(item, dict) or not required.issubset(item) or not set(item).issubset(allowed):
             raise ValueError("Each field needs field, value, page, type and supported comparison options")
         if not isinstance(item["field"], str) or not item["field"]:
@@ -329,6 +340,8 @@ def main() -> int:
                       help="Run the rule-tested one-page text pipeline with judge scoring disabled")
     mode.add_argument("--development", action="store_true",
                       help="Run the 20 public development PDFs through the judge-free core")
+    mode.add_argument("--held-back", action="store_true",
+                      help="Run the 7 frozen held-back documents, after validating the freeze")
     mode.add_argument("--check-model", action="store_true",
                       help="Send one tiny request to confirm the model key and endpoint work")
     mode.add_argument("--tryout", type=Path, metavar="PDF",
@@ -367,6 +380,14 @@ def main() -> int:
         work = run_development(text_only=args.text_only)
         summary = json.loads((work / "summary.json").read_text(encoding="utf-8"))
         print(f"Development report: {work / 'report.md'}")
+        return 0 if summary["complete"] else 1
+    if args.held_back:
+        if os.getenv("HARNESS_ENV") != "live-heldback":
+            parser.error("--held-back requires the live-heldback environment entry point")
+        from src.development_run import run_heldback
+        work = run_heldback()
+        summary = json.loads((work / "summary.json").read_text(encoding="utf-8"))
+        print(f"Held-back report: {work / 'report.md'}")
         return 0 if summary["complete"] else 1
     if args.core_page:
         if ":" not in args.core_page:

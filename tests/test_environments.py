@@ -49,6 +49,91 @@ def test_heldback_refuses_unfrozen_set(tmp_path):
         frozen_heldback(tmp_path)
 
 
+def _write_frozen_set(tmp_path):
+    import hashlib
+    import json
+
+    held_back = tmp_path / "data" / "held_back"
+    (held_back / "ground_truth").mkdir(parents=True)
+    pdf_bytes = b"%PDF-1.4 fixture bytes"
+    gt_bytes = json.dumps({"doc_id": "fixture", "fields": []}).encode("utf-8")
+    (held_back / "doc.pdf").write_bytes(pdf_bytes)
+    (held_back / "ground_truth" / "doc.json").write_bytes(gt_bytes)
+    manifest = {"documents": [{
+        "pdf": "doc.pdf", "pdf_sha256": hashlib.sha256(pdf_bytes).hexdigest(),
+        "ground_truth": "./ground_truth/doc.json",
+        "ground_truth_sha256": hashlib.sha256(gt_bytes).hexdigest(),
+    }]}
+    (held_back / "FREEZE_MANIFEST.json").write_text(json.dumps(manifest), encoding="utf-8")
+    return held_back, pdf_bytes
+
+
+def test_heldback_accepts_the_real_freeze_manifest_schema_against_the_real_dataset():
+    """The authoritative source is data/held_back/FREEZE_MANIFEST.json itself -- no
+    substitute freeze file, no regenerated fingerprints."""
+    manifest = frozen_heldback()
+    assert manifest["totals"]["documents"] == 7
+    assert len(manifest["documents"]) == 7
+
+
+def test_heldback_document_types_registry_covers_exactly_the_frozen_set():
+    """document_types.json is a sidecar, reporting-only registry (never the frozen
+    manifest, ground truth, or model prompt) -- it must still name exactly the 7
+    frozen doc_ids, no more and no fewer, or a held-back report would silently show
+    some documents as "unknown" again."""
+    import json
+
+    manifest = frozen_heldback()
+    doc_ids = {Path(entry["pdf"]).stem for entry in manifest["documents"]}
+    types_path = ROOT / "data" / "held_back" / "document_types.json"
+    registry = json.loads(types_path.read_text(encoding="utf-8"))
+    registered_ids = {entry["doc_id"] for entry in registry}
+    assert registered_ids == doc_ids
+    assert all(entry["type"] and isinstance(entry["type"], str) for entry in registry)
+
+
+def test_heldback_accepts_a_valid_frozen_set(tmp_path):
+    _write_frozen_set(tmp_path)
+    manifest = frozen_heldback(tmp_path)
+    assert manifest["documents"][0]["pdf"] == "doc.pdf"
+
+
+def test_heldback_refuses_a_modified_pdf(tmp_path):
+    held_back, _ = _write_frozen_set(tmp_path)
+    (held_back / "doc.pdf").write_bytes(b"%PDF-1.4 a single byte changed here")
+    with pytest.raises(RuntimeError, match="mismatch"):
+        frozen_heldback(tmp_path)
+
+
+def test_heldback_refuses_a_modified_ground_truth(tmp_path):
+    import json
+
+    held_back, _ = _write_frozen_set(tmp_path)
+    (held_back / "ground_truth" / "doc.json").write_text(
+        json.dumps({"doc_id": "fixture", "fields": [{"field": "added", "value": 1}]}),
+        encoding="utf-8")
+    with pytest.raises(RuntimeError, match="mismatch"):
+        frozen_heldback(tmp_path)
+
+
+def test_heldback_refuses_a_missing_frozen_file(tmp_path):
+    held_back, _ = _write_frozen_set(tmp_path)
+    (held_back / "doc.pdf").unlink()
+    with pytest.raises(RuntimeError, match="missing"):
+        frozen_heldback(tmp_path)
+
+
+def test_heldback_refuses_an_inconsistent_manifest_entry(tmp_path):
+    import json
+
+    held_back, _ = _write_frozen_set(tmp_path)
+    manifest = json.loads((held_back / "FREEZE_MANIFEST.json").read_text(encoding="utf-8"))
+    del manifest["documents"][0]["ground_truth_sha256"]
+    (held_back / "FREEZE_MANIFEST.json").write_text(json.dumps(manifest), encoding="utf-8")
+    with pytest.raises(RuntimeError, match="no valid frozen fingerprint"):
+        frozen_heldback(tmp_path)
+
+
 def test_core_run_uses_environment_result_root_and_records_it(tmp_path, monkeypatch):
     import json
     import pymupdf

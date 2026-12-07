@@ -42,6 +42,39 @@ def test_explicit_null_passes_but_omitted_field_fails():
     assert omitted["missing_fields"] == ["payment_method"]
 
 
+def test_populated_and_abstention_accuracy_are_reported_separately():
+    """A model that abstains more cannot buy a higher headline accuracy without it showing."""
+    key = {
+        "total_amount": {"value": "100", "type": "number"},
+        "invoice_date": {"value": "2026-09-18", "type": "date"},
+        "payment_method": {"value": None, "type": "free_text"},
+        "parcel_number": {"value": None, "type": "identifier"},
+    }
+    # 1 of 2 populated fields right (missed invoice_date), 1 of 2 null fields right
+    # (false-filled payment_method with a value instead of abstaining).
+    records = [
+        _record("total_amount", "100"),
+        _record("invoice_date", "2026-01-01"),
+        _record("payment_method", "card"),
+        _record("parcel_number", None),
+    ]
+    result = score_records(records, key)
+    assert result["populated_fields"] == 2
+    assert result["populated_field_accuracy"] == 50.0
+    assert result["null_fields"] == 2
+    assert result["abstention_accuracy"] == 50.0
+    assert result["false_abstention_rate"] == 0.0
+    assert result["false_fill_rate"] == 50.0
+    assert result["accuracy"] == 50.0  # overall mixes both and must not be read alone
+
+
+def test_omitted_populated_field_counts_as_false_abstention():
+    key = {"total_amount": {"value": 100, "type": "number"}}
+    result = score_records([], key)
+    assert result["false_abstention_rate"] == 100.0
+    assert result["false_fill_rate"] is None  # no null fields in this key
+
+
 def test_ambiguous_numeric_date_needs_declared_order():
     assert typed_equal("01/08/2026", "2026-08-01", "date", date_order="DMY")
     assert not typed_equal("01/08/2026", "2026-08-01", "date", date_order="MDY")

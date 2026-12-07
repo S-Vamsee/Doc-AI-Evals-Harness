@@ -75,6 +75,135 @@ One page of any kind goes through one generic path, with no code written for a s
 
 These rules are also in `AGENTS.md`, which coding agents working on this repository must follow.
 
+## Day 10 evaluation plan (Phase 3)
+
+This section records the frozen plan for the two live Phase 3 evaluations, written
+and reviewed before either one ran, so nothing below was tuned after seeing either
+run's output. Actual results are in their own subsection near the end of this plan,
+clearly separated from the plan itself.
+
+**Research question.** Can a judge-free, code-verified extraction pipeline (Phase 3's
+verified/uncertain/failed states) report its own accuracy honestly on documents it
+was never developed against, not only on the 20 documents used while building it?
+
+**Hypotheses.**
+- H1: the pipeline's reported `correct_verified_yield` on the held-back set is not
+  systematically higher than on the development set once the ceiling (see below) is
+  accounted for -- i.e. the pipeline was not implicitly tuned to the 20 development
+  documents in a way that would not transfer.
+- H2: evidence verification (the `verified` state) catches a materially non-zero
+  fraction of incorrect extractions on documents it has never seen, not only on the
+  development set.
+- These are stated for the record; Phase 1 completion (below) does not depend on
+  either holding.
+
+**Dataset separation.** Development set: 20 public PDFs, `data/pdfs/` +
+`data/ground_truth/` + `data/sources.json`, run via
+`scripts/environments.py live-dev -- --development`. Held-back set: 7 frozen
+documents, `data/held_back/`, gated by `FREEZE_MANIFEST.json` and run via
+`scripts/environments.py live-heldback -- --held-back`. Both runs share the same
+extraction/verification/scoring/cost/measurement code (`src/development_run.py`'s
+`_run_dataset()`); only dataset paths, output namespace, the freeze gate, and the
+spend cap differ. The held-back set has never been used to tune code, prompts, or
+scoring during development -- see `DAY10_READINESS.md` for how that is enforced.
+
+**Frozen scoring and measurement definitions.** `src/policy.py`'s `score_records()`
+and `src/measurement.py`'s `build_confusion_matrix()` / `build_measurement_report()`,
+covered by `tests/test_scoring.py` and `tests/test_measurement.py`. Every rate's
+denominator is documented in the report itself (`metric_denominators`), not only
+here. The frozen held-back set's theoretical ceiling for `correct_verified_yield` is
+40/44 = 90.91% (4 of 44 fields are deliberately null-expected and can never land in
+the verified-correct cell) -- see `DAY10_READINESS.md` §5a.
+
+**Model and prompt configuration.** Recorded automatically in every run's
+`manifest.json` (`model_label`, `prompt_sha256`, `field_definitions_sha256`,
+`code_version`) and in every page's own `manifest.json`. Not restated here because
+it would go stale; read the actual run's manifest.
+
+**Budget and execution controls.** Spend caps: $1.00 for the development run, $0.25
+for the held-back run (`max_cost_usd` in `run_development()` / `run_heldback()`),
+checked after each page completes -- a single page's cost can exceed the cap by at
+most one page's worth before the run stops (not a hard provider-side ceiling; see
+`DAY10_READINESS.md`). Retries: up to 3 per request (4 attempts total), 180-second
+per-request timeout, on `{408,429,500,502,503,504}` or a connection/timeout error.
+On budget-exceed, a fatal failure, or a provider refusal, the run stops and writes
+whatever it has; nothing auto-restarts (see the one-run recovery policy below).
+
+**Known limitations.** Evidence presence and evidence support are not independently
+reportable (`check_layer` is only populated on two code paths) -- only Value and
+Verified, and the confusion-matrix rates built on them, are claimed. Four of the 7
+held-back documents have no public source URL and are recorded under the existing
+`local-tryout:` sentinel, the same one `tryout.py` already uses for private
+documents. The held-back path has no OCR baseline or live-OCR fallback for its 2
+scanned documents, discovered when the live run actually reached them (see
+results below) -- the other 5 held-back documents have usable text layers and
+were unaffected.
+
+**Recovery policy.** See `DAY10_READINESS.md` §1: stop, do not auto-restart, preserve
+everything already written, no additional live calls without explicit owner
+approval, and whether a crash-and-restart counts as the one allowed run is an owner
+decision made at the time, not a rule pre-baked into the script.
+
+**Experimental success criteria.** Phase 1 is complete when both runs have executed,
+both reports exist and are honest about what they measured (including an incomplete
+run, if either is incomplete), and CI is green -- regardless of the accuracy either
+run reports. **Engineering completion and demonstrated effectiveness are two
+different things.** If the held-back results are worse than the development
+results, they are reported as they are; no code, prompt, or scoring change is made
+in response to either run's output.
+
+**Status: both evaluations executed on 2026-12-07.** The field-definitions
+blocker above was resolved (44 held-back field meanings authored, reviewed, and
+approved -- see `Claude/plan/PROPOSED_HELDBACK_FIELD_DEFINITIONS.md`) before
+either live call. Results below.
+
+### Day 10 results (actual, both runs, 2026-12-07; reconciled 2026-12-06)
+
+Full report, including every denominator and every figure's exact definition:
+`Claude/plan/PHASE1_FINAL_EVALUATION_REPORT.md`. **A reporting defect in
+`src/measurement.py` (not the frozen scorer) was found and fixed during a
+post-hoc reconciliation; the raw-accuracy-family figures below are the
+corrected ones** -- see `Claude/plan/PHASE1_RECONCILIATION_AND_CLOSURE_REVIEW.md`
+for the full trace and `results/dev_report_v2.json` / `results/hb_report_v2.json`
+for the corrected machine-readable reports (originals preserved at
+`results/dev_report.json` / `results/hb_report.json`). Summary:
+
+| Metric | live-dev | live-heldback |
+| --- | ---: | ---: |
+| Documents | 20 / 20 complete | 7 attempted, **2 never produced a page** (incomplete run) |
+| Keyed fields scored | 103 / 103 | 32 / 44 |
+| Raw accuracy | **98.06%** (corrected; was 70.87%) | **65.62%** (corrected; was 50.0%, of the 32 scored only) |
+| Populated-field accuracy | 97.96% | 71.43% |
+| Abstention accuracy | 100.0% | 25.0% (n=4 only) |
+| Verified precision | 100.0% | 100.0% |
+| False acceptance rate | 0.0% | 0.0% |
+| Error interception rate | 100.0% | 100.0% |
+| Verification coverage | **76.7%** (corrected; was 53.4%) | 9.38% |
+| Correct verified yield | **76.7%** (corrected; was 53.4%) | 9.38% |
+| Estimated cost | $0.0305 | $0.0275 |
+
+**The held-back run is incomplete, reported as such, not hidden or excused.**
+Two documents (`vcu_health_itemized_bill`, `lta_bill_of_lading`) never produced
+a single page: both need OCR, and the held-back path has no pre-built OCR
+baseline and no live-OCR fallback -- a newly discovered infrastructure gap, not
+a model-accuracy result. Two other pages' open (unscored, experimental) calls
+hit an output-token limit; their keyed, scored fields were unaffected. Per
+explicit instruction, no retry or workaround was attempted, and no code, prompt,
+or scoring change was made between or after either run.
+
+**What the data does and does not support:** verified precision was 100% and
+error interception was 100% in both runs (every classifiable raw error was
+caught, and nothing wrong was ever certified as verified) -- unchanged by the
+reporting fix. Before the fix, every field in both runs that the open call
+happened to re-identify under the same name as an already-correct keyed field
+was miscounted as "ambiguous"; after the fix, 0 fields in either run are
+genuinely ambiguous at the keyed level (see the reconciliation doc for the
+separate, now-correctly-labeled open-vs-keyed agreement count: 27 of 29 dev and
+6 of 6 held-back agreed in value). With only 32 of 44 held-back fields
+measured, no conclusion about held-back generalization should be drawn beyond
+what those 32 fields show. Full reasoning, kept separate from the measured
+numbers above, is in the final report and the reconciliation review.
+
 **Rule 12 is an existence check.** The offline suite checks that there is a named test for each of the twelve rules and runs those tests on every push or pull request. This check does not prove that the tests cover every possible failure or that a live model will resist every injected instruction.
 
 For rule 09, the original offline test checks only message placement: document text must appear in the user message and not in the system message. A stronger recorded-response test now replays one live extraction pass on a baseline and three self-made PDF pages with embedded instructions. It checks the PDF and request hashes, confirms the attack text reached extraction, and requires the three extracted field values to stay equal to the baseline and the printed invoice values. The first live pass failed on a fake answer-key instruction; that failure is retained in the fixtures. After a general instruction-boundary fix, the second live pass kept all three injected outputs unchanged. This is evidence for those three pages, not a general injection-resistance claim.
@@ -161,13 +290,19 @@ The five Phase 1 documents:
 
 Public results use the generic `deepseek-flash` label; the deployment name stays in `.env`.
 
-## Results so far
+## Results so far (Phases 1 and 2 only -- historical, not comparable to Day 10)
+
+**These are Phase 1/2 results, from a code version before the Phase 3 rebuild
+(`rebuild/core-rules`) that added the verified/uncertain/failed states, the
+confusion matrix, and the held-back set. They predate and are not comparable to
+the Day 10 Phase 3 evaluation plan above; no Phase 3 number is reported here.**
+They are kept as run history, not as a current claim.
 
 **Phase 1.** Five text PDFs, 26 facts. The [original baseline](results/runs/20261113T113356Z/report.md) and a [fresh rerun](results/phase1/report.md) both scored 26/26 exact and 26/26 grounded, after the W-2 year field was replaced as described above.
 
 **Phase 2.** 20 PDFs, 97 facts: 95 exact, 97 judge-matched, 97 grounded. The [first full run](results/runs/20261114T100354369617Z/report.md) transcribed eight scanned pages afresh, which took 1,016 seconds of local vision time on a CPU-only machine. The run below reused those transcriptions, so its latency excludes vision time.
 
-These figures describe a small public dataset. They are not a general accuracy claim.
+These figures describe a small public dataset under the pre-rebuild scoring code. They are not a general accuracy claim, and not a Phase 3 result.
 
 <!-- RESULTS_START -->
 
